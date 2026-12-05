@@ -55,6 +55,7 @@ class FakeBillRepository implements BillRepository {
       deliveredTo: bill.deliveredTo,
       lines: bill.lines,
       instructions: bill.instructions,
+      job: bill.job,
       createdBy: existing?.createdBy ?? currentUid,
       createdAt: existing?.createdAt ?? DateTime.now(),
     );

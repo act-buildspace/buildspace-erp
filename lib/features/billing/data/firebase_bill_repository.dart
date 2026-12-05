@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../domain/bill.dart';
 import '../domain/bill_repository.dart';
+import '../domain/service_job.dart';
 
 /// Bills in Firestore. There is no server on the Spark plan, so every command
 /// is a transaction or batch built here, and firestore.rules re-check it.
@@ -42,6 +43,7 @@ class FirebaseBillRepository implements BillRepository {
       'deliveredTo': bill.deliveredTo.toMap(),
       'lines': [for (final l in bill.lines) l.toMap()],
       'instructions': bill.instructions,
+      'job': bill.job?.toMap(),
     };
     if (bill.id.isEmpty) {
       final ref = _bills.doc();
@@ -156,6 +158,12 @@ class FirebaseBillRepository implements BillRepository {
           BillLine.fromMap((l as Map).cast()),
       ],
       instructions: (d['instructions'] as String?) ?? '',
+      job: d['job'] is Map
+          ? ServiceJob.fromMap(
+              ServiceKind.parse(d['service']),
+              (d['job'] as Map).cast(),
+            )
+          : null,
       number: d['number'] as String?,
       isPaid: (d['isPaid'] as bool?) ?? false,
       createdBy: (d['createdBy'] as String?) ?? '',

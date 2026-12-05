@@ -261,3 +261,11 @@ test("billing settings: admin only, shape checked", async () => {
   await assertFails(as("lead1", "lead1@x.in").doc("settings/billing").get());
   await assertFails(as("lead1", "lead1@x.in").doc("settings/billing").set(settings));
 });
+
+test("bills: a draft may carry a job; the job is editable on a draft", async () => {
+  const job = { items: 2, hours: 3.5, grams: 42, discountPaise: 0 };
+  const lead = as("lead1", "lead1@x.in");
+  await assertSucceeds(lead.doc("bills/j1").set(draft("lead1", { job })));
+  await assertSucceeds(lead.doc("bills/j1").update({ job: { ...job, items: 3 } }));
+  await assertFails(lead.doc("bills/j2").set(draft("lead1", { job: "nope" })));
+});

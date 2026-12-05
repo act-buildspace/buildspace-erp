@@ -1,3 +1,5 @@
+import 'service_job.dart';
+
 enum BillStatus {
   draft,
   issued,
@@ -26,6 +28,9 @@ enum ServiceKind {
   const ServiceKind(this.label, this.defaultUnit);
   final String label;
   final String defaultUnit;
+
+  /// Work that is usually a flat amount rather than a counted quantity.
+  bool get usuallyFixedAmount => this == projectGuidance || this == other;
 
   static ServiceKind parse(Object? raw) => ServiceKind.values.firstWhere(
     (s) => s.name == raw,
@@ -61,12 +66,22 @@ class BillLine {
     required this.quantity,
     required this.unit,
     required this.ratePaise,
+    this.fixedAmount = false,
   });
+
+  /// A line with one amount and no quantity or unit, for work that is not
+  /// counted (project guidance, a flat fee). Stored as quantity 1.
+  const BillLine.fixed({required this.description, required int amountPaise})
+    : quantity = 1,
+      unit = '',
+      ratePaise = amountPaise,
+      fixedAmount = true;
 
   final String description;
   final double quantity;
   final String unit;
   final int ratePaise;
+  final bool fixedAmount;
 
   int get amountPaise => (quantity * ratePaise).round();
 
@@ -75,6 +90,7 @@ class BillLine {
     'quantity': quantity,
     'unit': unit,
     'ratePaise': ratePaise,
+    'fixed': fixedAmount,
   };
 
   factory BillLine.fromMap(Map<String, Object?> map) => BillLine(
@@ -82,6 +98,7 @@ class BillLine {
     quantity: ((map['quantity'] as num?) ?? 0).toDouble(),
     unit: (map['unit'] as String?) ?? '',
     ratePaise: ((map['ratePaise'] as num?) ?? 0).toInt(),
+    fixedAmount: (map['fixed'] as bool?) ?? false,
   );
 }
 
@@ -94,6 +111,7 @@ class Bill {
     required this.deliveredTo,
     required this.lines,
     this.instructions = '',
+    this.job,
     this.number,
     this.isPaid = false,
     this.createdBy = '',
@@ -112,6 +130,10 @@ class Bill {
   final BillParty deliveredTo;
   final List<BillLine> lines;
   final String instructions;
+
+  /// Set for 3D printing and laser engraving, which are billed as one entity.
+  /// The single line in [lines] is made from it.
+  final ServiceJob? job;
 
   /// `YYYYMMDD` plus a 3-digit day sequence. Only issued bills have one.
   final String? number;
@@ -151,6 +173,7 @@ class Bill {
     BillParty? deliveredTo,
     List<BillLine>? lines,
     String? instructions,
+    ServiceJob? job,
     String? number,
     bool? isPaid,
     DateTime? issuedAt,
@@ -166,6 +189,7 @@ class Bill {
     deliveredTo: deliveredTo ?? this.deliveredTo,
     lines: lines ?? this.lines,
     instructions: instructions ?? this.instructions,
+    job: job ?? this.job,
     number: number ?? this.number,
     isPaid: isPaid ?? this.isPaid,
     createdBy: createdBy,
@@ -181,6 +205,7 @@ class Bill {
   List<String> get problems => [
     if (billTo.isEmpty) 'Add who the bill is for.',
     if (lines.isEmpty) 'Add at least one item.',
+    if (lines.isNotEmpty && subtotalPaise <= 0) 'The bill total is zero.',
     for (var i = 0; i < lines.length; i++) ...[
       if (lines[i].description.trim().isEmpty)
         'Item ${i + 1} needs a description.',

@@ -114,7 +114,8 @@ service cloud.firestore {
         && d.deliveredTo is map
         && d.deliveredTo.keys().hasOnly(['name', 'address', 'contact'])
         && d.lines is list && d.lines.size() <= 50
-        && d.instructions is string && d.instructions.size() <= 2000;
+        && d.instructions is string && d.instructions.size() <= 2000
+        && (d.get('job', null) == null || d.get('job', null) is map);
     }
 
     match /bills/{id} {
@@ -123,7 +124,7 @@ service cloud.firestore {
       allow create: if isBiller()
         && request.resource.data.keys().hasOnly(
              draftFields().concat(['status', 'isPaid', 'localArchived',
-                                   'createdBy', 'createdAt']))
+                                   'createdBy', 'createdAt', 'job']))
         && request.resource.data.keys().hasAll(
              draftFields().concat(['status', 'isPaid', 'localArchived',
                                    'createdBy', 'createdAt']))
@@ -140,7 +141,7 @@ service cloud.firestore {
         && request.resource.data.status == 'draft'
         && (isAdmin() || resource.data.createdBy == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(draftFields())
+             .hasOnly(draftFields().concat(['job']))
         && validDraftContent(request.resource.data);
 
       // Issue: admin only, number is the day plus the counter written with it.
