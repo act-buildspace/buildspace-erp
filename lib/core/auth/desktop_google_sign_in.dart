@@ -13,6 +13,18 @@ class GoogleTokens {
   final String idToken;
   final String? accessToken;
 
+  /// The email in the id token. Google signed it and we received it directly
+  /// over TLS, so it is read here without checking the signature.
+  String? get email {
+    try {
+      final payload = idToken.split('.')[1];
+      final json = utf8.decode(base64Url.decode(base64Url.normalize(payload)));
+      return (jsonDecode(json) as Map)['email'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// How long [accessToken] stays valid.
   final Duration? expiresIn;
 }
@@ -76,6 +88,7 @@ class DesktopGoogleSignIn {
     required String state,
     required String challenge,
     String scopes = signInScopes,
+    String? loginHint,
   }) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
     'client_id': clientId,
     'redirect_uri': redirectUri,
@@ -85,13 +98,17 @@ class DesktopGoogleSignIn {
     'code_challenge_method': 'S256',
     'state': state,
     'prompt': 'select_account',
+    'login_hint': ?loginHint,
   });
 
   /// Returns tokens, or null if the person cancelled or closed the browser.
   ///
   /// [scopes] is the space-separated list to ask for; it must include
   /// `openid` so Google returns an id token.
-  Future<GoogleTokens?> signIn({String scopes = signInScopes}) async {
+  Future<GoogleTokens?> signIn({
+    String scopes = signInScopes,
+    String? loginHint,
+  }) async {
     if (clientId.isEmpty || clientSecret.isEmpty) {
       throw const AuthFailure(
         'Windows sign-in is not configured. Build with the '
@@ -110,6 +127,7 @@ class DesktopGoogleSignIn {
           state: state,
           challenge: pkce.challenge,
           scopes: scopes,
+          loginHint: loginHint,
         ),
       );
       final code = await _waitForCode(server, state);

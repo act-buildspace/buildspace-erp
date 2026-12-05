@@ -169,6 +169,16 @@ void main() {
     });
   });
 
+  test('the id token email is read, and bad tokens give null', () {
+    String jwt(Map<String, Object> claims) =>
+        'h.${base64Url.encode(utf8.encode(jsonEncode(claims))).replaceAll('=', '')}.s';
+    expect(
+      GoogleTokens(idToken: jwt({'email': driveAccountEmail})).email,
+      driveAccountEmail,
+    );
+    expect(const GoogleTokens(idToken: 'garbage').email, isNull);
+  });
+
   test('desktop authorizer without client config fails readably', () {
     final auth = DesktopDriveAuthorizer(
       DesktopGoogleSignIn(clientId: '', clientSecret: ''),

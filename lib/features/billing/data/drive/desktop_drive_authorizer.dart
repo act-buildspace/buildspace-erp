@@ -24,9 +24,16 @@ class DesktopDriveAuthorizer implements DriveAuthorizer {
     if (cached != null && _now().isBefore(_expires)) return cached;
     final GoogleTokens? tokens;
     try {
-      tokens = await _signIn.signIn(scopes: scope);
+      tokens = await _signIn.signIn(
+        scopes: scope,
+        loginHint: driveAccountEmail,
+      );
     } on AuthFailure catch (e) {
       throw DriveFailure(e.message);
+    }
+    if (tokens != null &&
+        tokens.email?.toLowerCase() != driveAccountEmail.toLowerCase()) {
+      throw DriveFailure(wrongDriveAccountMessage);
     }
     final token = tokens?.accessToken;
     if (tokens == null || token == null) {

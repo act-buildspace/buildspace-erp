@@ -8,6 +8,12 @@ class DriveFailure implements Exception {
   String toString() => message;
 }
 
+/// Every bill copy goes to this Google account's Drive, whoever issued it.
+const driveAccountEmail = 'actbuildspace@gmail.com';
+
+String get wrongDriveAccountMessage =>
+    'Sign in with $driveAccountEmail to save bills to Google Drive.';
+
 /// Gives an OAuth access token for the `drive.file` scope, asking the admin
 /// to sign in or consent when that is needed. Throws [DriveFailure].
 abstract interface class DriveAuthorizer {
