@@ -23,7 +23,7 @@ void main() {
   setUp(() => root = Directory.systemTemp.createTempSync('bills_test'));
   tearDown(() => root.deleteSync(recursive: true));
 
-  test('writes into bills/year/month with the dated name', () async {
+  test('writes into bills/year/month as BillNo_Name', () async {
     final archive = LocalFolderArchive(() async => root);
     final result = await archive.save(
       _bill('20260926001', 'Asha Rao'),
@@ -31,7 +31,7 @@ void main() {
     );
     expect(
       _slashes(result.path),
-      endsWith('bills/2026/09/2026-09-26_Asha-Rao.pdf'),
+      endsWith('bills/2026/09/20260926001_Asha-Rao.pdf'),
     );
     expect(File(result.path).readAsBytesSync(), [1, 2, 3]);
   });
@@ -47,7 +47,7 @@ void main() {
       Uint8List(2),
     );
     expect(first.path, isNot(second.path));
-    expect(second.path, endsWith('2026-09-26_Asha-Rao_20260926002.pdf'));
+    expect(second.path, endsWith('20260926002_Asha-Rao.pdf'));
     expect(File(first.path).existsSync(), isTrue);
   });
 }

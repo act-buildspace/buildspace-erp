@@ -34,7 +34,7 @@ class BillingScreen extends ConsumerStatefulWidget {
 }
 
 class _BillingScreenState extends ConsumerState<BillingScreen> {
-  var _filter = _Filter.all;
+  var _filter = _Filter.unpaid;
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +133,6 @@ class _BillRow extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final when = bill.isIssued ? bill.issuedAt : bill.createdAt;
     final detail = [
-      bill.service.label,
       if (bill.number != null) 'No. ${bill.number}',
       if (when != null) formatDate(when),
     ].join('  ·  ');

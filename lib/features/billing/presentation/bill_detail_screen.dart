@@ -8,6 +8,7 @@ import '../../../shared/widgets/page_scaffold.dart';
 import '../application/billing_documents.dart';
 import '../application/billing_providers.dart';
 import '../domain/bill.dart';
+import '../domain/bill_archive_path.dart';
 import '../domain/bill_repository.dart';
 import '../domain/money.dart';
 import 'bill_widgets.dart';
@@ -122,7 +123,6 @@ class BillDetailScreen extends ConsumerWidget {
             Flexible(
               child: Text(
                 [
-                  bill.service.label,
                   if (bill.isIssued) 'Issued ${formatDate(bill.issuedAt)}',
                   if (bill.isDraft && bill.createdAt != null)
                     'Created ${formatDate(bill.createdAt)}',
@@ -348,7 +348,10 @@ class _PdfCard extends ConsumerWidget {
                 onPressed: () => run(() async {
                   final pdf = await docs.render(bill);
                   await Printing.layoutPdf(
-                    name: 'Bill ${bill.number}',
+                    name: BillArchivePath.fileNameFor(
+                      number: bill.number ?? bill.id,
+                      billedTo: bill.billTo.name,
+                    ),
                     onLayout: (_) async => pdf,
                   );
                   return null;

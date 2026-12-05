@@ -1,5 +1,5 @@
 /// Where an issued bill's PDF is saved, for both the local and Drive copies:
-/// `bills/<year>/<month>/<year>-<month>-<day>_<Name>.pdf`.
+/// `bills/<year>/<month>/<BillNo>_<Name>.pdf`.
 class BillArchivePath {
   const BillArchivePath({required this.folders, required this.fileName});
 
@@ -9,25 +9,27 @@ class BillArchivePath {
 
   String get relative => [...folders, fileName].join('/');
 
-  /// [issued] is the issue date. [billedTo] is the person or institution on
-  /// the bill. When [taken] already holds the plain name, the bill number is
-  /// appended so nothing is overwritten.
+  /// `bills/<year>/<month>/<number>_<Name>.pdf`. [issued] is the issue date,
+  /// [billedTo] the person or institution on the bill. The bill number is
+  /// unique, so two bills never share a file name.
   static BillArchivePath forBill({
     required DateTime issued,
     required String billedTo,
     required String number,
-    Set<String> taken = const {},
   }) {
     final year = issued.year.toString().padLeft(4, '0');
     final month = issued.month.toString().padLeft(2, '0');
-    final day = issued.day.toString().padLeft(2, '0');
-    final name = safeName(billedTo);
-    final plain = '$year-$month-${day}_$name.pdf';
-    final fileName = taken.contains(plain)
-        ? '$year-$month-${day}_${name}_$number.pdf'
-        : plain;
-    return BillArchivePath(folders: ['bills', year, month], fileName: fileName);
+    return BillArchivePath(
+      folders: ['bills', year, month],
+      fileName: fileNameFor(number: number, billedTo: billedTo),
+    );
   }
+
+  /// `BillNo_NameOfThePerson.pdf`, also used when saving a copy by hand.
+  static String fileNameFor({
+    required String number,
+    required String billedTo,
+  }) => '${number}_${safeName(billedTo)}.pdf';
 
   /// Removes characters Windows and Drive dislike and turns spaces into hyphens.
   static String safeName(String raw) {

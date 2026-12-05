@@ -5,8 +5,7 @@ import '../domain/bill.dart';
 import '../domain/bill_archive.dart';
 import '../domain/bill_archive_path.dart';
 
-/// Writes `<root>/bills/<year>/<month>/<date>_<Name>.pdf`. When the same
-/// person already has a bill that day, the bill number is added to the name.
+/// Writes `<root>/bills/<year>/<month>/<BillNo>_<Name>.pdf`.
 class LocalFolderArchive implements BillArchive {
   LocalFolderArchive(this._root);
 
@@ -17,7 +16,7 @@ class LocalFolderArchive implements BillArchive {
   Future<ArchiveResult> save(Bill bill, Uint8List pdf) async {
     final root = await _root();
     final issued = bill.issuedAt ?? DateTime.now();
-    var path = BillArchivePath.forBill(
+    final path = BillArchivePath.forBill(
       issued: issued,
       billedTo: bill.billTo.name,
       number: bill.number ?? bill.id,
@@ -26,13 +25,6 @@ class LocalFolderArchive implements BillArchive {
       [root.path, ...path.folders].join(Platform.pathSeparator),
     );
     await folder.create(recursive: true);
-    final taken = {for (final f in folder.listSync()) f.uri.pathSegments.last};
-    path = BillArchivePath.forBill(
-      issued: issued,
-      billedTo: bill.billTo.name,
-      number: bill.number ?? bill.id,
-      taken: taken,
-    );
     final file = File(
       '${folder.path}${Platform.pathSeparator}${path.fileName}',
     );
