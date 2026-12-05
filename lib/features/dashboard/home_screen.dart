@@ -5,6 +5,7 @@ import '../../app/theme/brand_colors.dart';
 import '../../core/auth/app_user.dart';
 import '../../core/auth/providers.dart';
 import '../../shared/widgets/page_scaffold.dart';
+import '../billing/presentation/home_billing_panel.dart';
 import '../notifications/presentation/notifications_panel.dart';
 import '../users/application/users_providers.dart';
 import 'home_panels.dart';
@@ -144,16 +145,7 @@ class HomeScreen extends ConsumerWidget {
   List<Widget> _lead(Role role, int waiting) {
     switch (role) {
       case Role.admin:
-        const billing = HomePanel(
-          title: 'Billing',
-          actionLabel: 'Open billing',
-          actionPath: '/billing',
-          child: PanelEmpty(
-            icon: Icons.receipt_long_outlined,
-            message: 'No bills issued yet',
-            hint: 'Unpaid bills and the amount outstanding appear here.',
-          ),
-        );
+        const billing = HomeBillingPanel();
         final actions = QuickActionsPanel(
           actions: [
             const QuickAction(

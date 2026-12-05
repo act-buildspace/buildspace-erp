@@ -489,7 +489,7 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
             maxLength: 2000,
             decoration: InputDecoration(
               labelText: 'Printed under the items (optional)',
-              helperText: 'Care or handling notes for this service.',
+              helperText: 'Care or handling notes.',
               helperStyle: theme.textTheme.bodySmall,
               alignLabelWithHint: true,
             ),
