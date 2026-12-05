@@ -147,8 +147,10 @@ void main() {
     });
 
     test('removes characters Windows and Drive dislike', () {
-      expect(BillArchivePath.safeName('St. Mary\'s / School: A*B?'),
-          "St.-Mary's-School-AB");
+      expect(
+        BillArchivePath.safeName('St. Mary\'s / School: A*B?'),
+        "St.-Mary's-School-AB",
+      );
       expect(BillArchivePath.safeName('   '), 'Bill');
     });
   });

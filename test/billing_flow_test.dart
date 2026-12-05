@@ -30,8 +30,18 @@ Bill _draft(String id, String name) => Bill(
   billTo: BillParty(name: name),
   deliveredTo: BillParty(name: name),
   lines: const [
-    BillLine(description: 'Filament', quantity: 42, unit: 'gram', ratePaise: 200),
-    BillLine(description: 'Print time', quantity: 3.5, unit: 'hour', ratePaise: 5000),
+    BillLine(
+      description: 'Filament',
+      quantity: 42,
+      unit: 'gram',
+      ratePaise: 200,
+    ),
+    BillLine(
+      description: 'Print time',
+      quantity: 3.5,
+      unit: 'hour',
+      ratePaise: 5000,
+    ),
   ],
   createdAt: DateTime(2026, 9, 26),
 );
@@ -64,7 +74,12 @@ Future<FakeBillRepository> _open(
 
 void main() {
   testWidgets('a lead sees drafts but cannot issue', (t) async {
-    await _open(t, Role.lead, '/billing', seed: [_draft('d1', 'St Mary School')]);
+    await _open(
+      t,
+      Role.lead,
+      '/billing',
+      seed: [_draft('d1', 'St Mary School')],
+    );
     expect(find.text('St Mary School'), findsOneWidget);
     expect(find.text('Draft a bill'), findsOneWidget);
     await t.tap(find.text('St Mary School'));
@@ -75,8 +90,9 @@ void main() {
     expect(find.text('₹259.00'), findsWidgets);
   });
 
-  testWidgets('an admin issues a draft after confirming, then marks it paid',
-      (t) async {
+  testWidgets('an admin issues a draft after confirming, then marks it paid', (
+    t,
+  ) async {
     final repo = await _open(
       t,
       Role.admin,
@@ -152,12 +168,7 @@ void main() {
   });
 
   testWidgets('billing fits a phone without overflow', (t) async {
-    await _open(
-      t,
-      Role.admin,
-      '/billing/new',
-      size: const Size(390, 850),
-    );
+    await _open(t, Role.admin, '/billing/new', size: const Size(390, 850));
     expect(t.takeException(), isNull);
     GoRouter.of(t.element(find.byType(Scaffold).first)).go('/billing');
     await t.pumpAndSettle();
