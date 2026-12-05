@@ -18,7 +18,8 @@ class FirebaseBillRepository implements BillRepository {
   /// number on a bill always matches the rules' view of the day.
   static const _ist = Duration(hours: 5, minutes: 30);
 
-  CollectionReference<Map<String, dynamic>> get _bills => _db.collection('bills');
+  CollectionReference<Map<String, dynamic>> get _bills =>
+      _db.collection('bills');
 
   String get _uid {
     final uid = _auth.currentUser?.uid;
@@ -59,8 +60,7 @@ class FirebaseBillRepository implements BillRepository {
   });
 
   @override
-  Future<void> deleteDraft(String id) =>
-      _guard(() => _bills.doc(id).delete());
+  Future<void> deleteDraft(String id) => _guard(() => _bills.doc(id).delete());
 
   @override
   Future<Bill> issue(String id, {DateTime? now}) => _guard(() async {
@@ -77,7 +77,9 @@ class FirebaseBillRepository implements BillRepository {
         throw const BillFailure('That bill no longer exists.');
       }
       final bill = _fromDoc(billSnap);
-      if (!bill.isDraft) throw const BillFailure('This bill is already issued.');
+      if (!bill.isDraft) {
+        throw const BillFailure('This bill is already issued.');
+      }
       if (bill.problems.isNotEmpty) throw BillFailure(bill.problems.first);
 
       final counterSnap = await tx.get(counterRef);

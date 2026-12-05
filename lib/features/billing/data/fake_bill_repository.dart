@@ -26,7 +26,8 @@ class FakeBillRepository implements BillRepository {
   List<Bill> get _sorted {
     final list = _bills.values.toList();
     list.sort(
-      (a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+      (a, b) =>
+          (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
     );
     return list;
   }
@@ -94,7 +95,9 @@ class FakeBillRepository implements BillRepository {
 
   @override
   Future<void> setPaid(String id, {required bool paid}) async {
-    if (!isAdmin) throw const BillFailure('Only an admin can mark a bill paid.');
+    if (!isAdmin) {
+      throw const BillFailure('Only an admin can mark a bill paid.');
+    }
     final bill = _bills[id];
     if (bill == null || !bill.isIssued) {
       throw const BillFailure('Only issued bills can be marked paid.');
