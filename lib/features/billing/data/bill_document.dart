@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../domain/amount_in_words.dart';
 import '../domain/bill.dart';
+import '../domain/bill_instructions.dart';
 import '../domain/billing_settings.dart';
 import '../domain/money.dart';
 
@@ -48,6 +49,12 @@ const _muted = PdfColor.fromInt(0xFF6B6B6B);
 
 String _qty(double q) =>
     q == q.roundToDouble() ? q.toInt().toString() : q.toString();
+
+String _shortDate(DateTime d) {
+  final l = d.toLocal();
+  return '${l.day.toString().padLeft(2, '0')}/'
+      '${l.month.toString().padLeft(2, '0')}/${l.year}';
+}
 
 String _longDate(DateTime d) {
   const months = [
@@ -117,41 +124,91 @@ Future<Uint8List> renderBillPdf(
       ),
       pw.SizedBox(height: 6),
       pw.Container(height: 1.5, color: _gold),
-      pw.SizedBox(height: 14),
+      pw.SizedBox(height: 8),
     ],
   );
 
-  pw.Widget footer(pw.Context c) => pw.Column(
+  pw.Widget footer(pw.Context c) => pw.Center(
+    child: pw.Text(
+      '${BillingSettings.centreName}  •  $number  •  '
+      'Page ${c.pageNumber} of ${c.pagesCount}',
+      style: style(size: 9, color: _ink),
+    ),
+  );
+
+  const border = PdfColor.fromInt(0xFFCBD2DC);
+  final line = pw.BorderSide(color: border, width: 0.75);
+  final box = pw.TableBorder(
+    left: line,
+    right: line,
+    top: line,
+    bottom: line,
+    verticalInside: line,
+    horizontalInside: line,
+  );
+
+  pw.Widget pad(pw.Widget child, {double v = 5, double h = 8}) => pw.Padding(
+    padding: pw.EdgeInsets.symmetric(horizontal: h, vertical: v),
+    child: child,
+  );
+
+  pw.Widget heading(String text) => pw.Container(
+    alignment: pw.Alignment.centerLeft,
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    child: pw.Text(
+      text,
+      style: style(size: 11, bold: true, color: PdfColors.white),
+    ),
+  );
+
+  pw.Widget partyCell(BillParty p) => pad(
+    pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(p.name, style: style(size: 10.5, semiBold: true)),
+        if (p.address.isNotEmpty)
+          pw.Text(p.address, style: style(size: 10.5, semiBold: true)),
+        if (p.contact.isNotEmpty)
+          pw.Text(p.contact, style: style(size: 10.5, semiBold: true)),
+      ],
+    ),
+  );
+
+  final parties = pw.Table(
+    border: box,
     children: [
-      pw.Container(height: 0.75, color: _gold),
-      pw.SizedBox(height: 6),
-      pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text(
-            '${BillingSettings.centreName}  •  $number',
-            style: style(size: 8, color: _muted),
-          ),
-          pw.Text(
-            'Page ${c.pageNumber} of ${c.pagesCount}',
-            style: style(size: 8, color: _muted),
-          ),
-        ],
+      pw.TableRow(
+        decoration: const pw.BoxDecoration(color: _gold),
+        children: [heading('Delivered To'), heading('Bill To')],
+      ),
+      pw.TableRow(
+        children: [partyCell(bill.deliveredTo), partyCell(bill.billTo)],
       ),
     ],
   );
 
-  pw.Widget party(String label, BillParty p) => pw.Expanded(
-    child: pw.Column(
+  pw.Widget labelled(String label, String value) => pad(
+    pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Text(label, style: style(size: 9, bold: true, color: _navy)),
-        pw.SizedBox(height: 3),
-        pw.Text(p.name, style: style(size: 11, semiBold: true)),
-        if (p.address.isNotEmpty) pw.Text(p.address, style: style()),
-        if (p.contact.isNotEmpty) pw.Text(p.contact, style: style()),
+        pw.Text(label, style: style(size: 9.5, bold: true, color: _navy)),
+        pw.SizedBox(height: 2),
+        pw.Text(value, style: style(size: 11, bold: true)),
       ],
     ),
+    v: 6,
+  );
+
+  final numberAndDate = pw.Table(
+    border: box,
+    children: [
+      pw.TableRow(
+        children: [
+          labelled('BILL NO.', number),
+          labelled('DATE OF BILL', _shortDate(issued)),
+        ],
+      ),
+    ],
   );
 
   pw.Widget cell(
@@ -160,53 +217,52 @@ Future<Uint8List> renderBillPdf(
     pw.Alignment align = pw.Alignment.centerLeft,
   }) => pw.Container(
     alignment: align,
-    padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+    padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
     child: pw.Text(
       text,
       style: header
-          ? style(size: 9, bold: true, color: PdfColors.white)
-          : style(size: 10),
+          ? style(size: 10, bold: true, color: PdfColors.white)
+          : style(size: 9.5),
     ),
   );
 
   const right = pw.Alignment.centerRight;
   const center = pw.Alignment.center;
 
-  final table = pw.Table(
-    border: pw.TableBorder.all(color: PdfColors.white, width: 1),
+  final items = pw.Table(
+    border: box,
     columnWidths: const {
       0: pw.FixedColumnWidth(34),
       1: pw.FlexColumnWidth(4),
-      2: pw.FixedColumnWidth(60),
-      3: pw.FixedColumnWidth(52),
+      2: pw.FixedColumnWidth(62),
+      3: pw.FixedColumnWidth(58),
       4: pw.FixedColumnWidth(66),
-      5: pw.FixedColumnWidth(76),
+      5: pw.FixedColumnWidth(78),
     },
     children: [
       pw.TableRow(
         decoration: const pw.BoxDecoration(color: _gold),
         children: [
           cell('Sl No', header: true, align: center),
-          cell('Description', header: true),
-          cell('Quantity', header: true, align: right),
-          cell('Unit', header: true, align: center),
-          cell('Rate (₹)', header: true, align: right),
-          cell('Amount (₹)', header: true, align: right),
+          cell('Description', header: true, align: center),
+          cell('Quantity', header: true, align: center),
+          cell('Unit / Per', header: true, align: center),
+          cell('Rate (₹)', header: true, align: center),
+          cell('Amount (₹)', header: true, align: center),
         ],
       ),
       for (var i = 0; i < bill.lines.length; i++)
         pw.TableRow(
-          decoration: const pw.BoxDecoration(color: _cream),
           children: [
             cell('${i + 1}', align: center),
             cell(bill.lines[i].description),
             cell(
               bill.lines[i].fixedAmount ? '—' : _qty(bill.lines[i].quantity),
-              align: right,
+              align: center,
             ),
             cell(
               bill.lines[i].fixedAmount ? '—' : bill.lines[i].unit,
-              align: center,
+              align: right,
             ),
             cell(
               bill.lines[i].fixedAmount
@@ -220,157 +276,183 @@ Future<Uint8List> renderBillPdf(
     ],
   );
 
-  pw.Widget totalRow(String label, String value, {bool strong = false}) =>
-      pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 2),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.end,
+  pw.TableRow totalsRow(
+    String label,
+    String value, {
+    bool strong = false,
+    String? note,
+  }) => pw.TableRow(
+    decoration: const pw.BoxDecoration(color: _cream),
+    children: [
+      pad(
+        pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
             pw.Text(
               label,
-              style: style(size: strong ? 11 : 10, bold: strong),
+              style: style(size: strong ? 12 : 10, bold: strong),
             ),
-            pw.SizedBox(width: 18),
-            pw.SizedBox(
-              width: 90,
-              child: pw.Text(
-                value,
-                textAlign: pw.TextAlign.right,
-                style: style(size: strong ? 11 : 10, bold: strong),
-              ),
-            ),
+            if (note != null) pw.Text(note, style: style(size: 9.5)),
           ],
         ),
-      );
+        v: strong ? 4 : 2,
+      ),
+      pad(
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            value,
+            style: style(size: strong ? 12 : 10, bold: strong),
+          ),
+        ),
+        v: strong ? 4 : 2,
+      ),
+    ],
+  );
+
+  final totals = pw.Table(
+    border: box,
+    columnWidths: const {0: pw.FlexColumnWidth(), 1: pw.FixedColumnWidth(144)},
+    children: [
+      if (bill.roundOffPaise != 0)
+        totalsRow(
+          'round off',
+          '${bill.roundOffPaise > 0 ? '+' : '-'} ₹${Money.format(bill.roundOffPaise.abs())}',
+        ),
+      totalsRow(
+        'Total Amount',
+        '₹ ${Money.format(bill.totalPaise)}',
+        strong: true,
+        note: '(bill amount inclusive of all taxes)',
+      ),
+    ],
+  );
 
   pw.Widget image(Uint8List? bytes, {double height = 48}) => bytes == null
       ? pw.SizedBox(height: height)
       : pw.Image(pw.MemoryImage(bytes), height: height, fit: pw.BoxFit.contain);
 
-  final instructions = bill.instructions.trim();
+  final notes = billInstructionLines(bill);
+
+  final instructionsPane = pw.Container(
+    padding: const pw.EdgeInsets.all(10),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      mainAxisAlignment: pw.MainAxisAlignment.center,
+      children: [
+        pw.Text('INSTRUCTIONS', style: style(size: 10.5, bold: true)),
+        pw.SizedBox(height: 4),
+        for (var i = 0; i < notes.length; i++)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 3),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.SizedBox(
+                  width: 18,
+                  child: pw.Text('${i + 1}.', style: style(size: 9.5)),
+                ),
+                pw.Expanded(child: pw.Text(notes[i], style: style(size: 9.5))),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+
+  final signaturePane = pw.Container(
+    padding: const pw.EdgeInsets.fromLTRB(10, 8, 10, 8),
+    child: pw.Column(
+      children: [
+        pw.Text(
+          'for ${BillingSettings.trustName}',
+          style: style(size: 10.5, bold: true),
+        ),
+        pw.SizedBox(height: 4),
+        image(settings.signature, height: 36),
+        pw.SizedBox(height: 4),
+        if (settings.signatoryName.isNotEmpty)
+          pw.Text(settings.signatoryName, style: style(size: 11)),
+        if (settings.signatoryDesignation.isNotEmpty)
+          pw.Text(settings.signatoryDesignation, style: style(size: 11)),
+        pw.Text(BillingSettings.trustName, style: style(size: 11)),
+        pw.SizedBox(height: 6),
+        image(settings.seal, height: 48),
+        pw.SizedBox(height: 4),
+        pw.Text('Date: ${_longDate(issued)}', style: style(size: 11)),
+        pw.SizedBox(height: 8),
+        pw.Container(width: 120, height: 0.75, color: _ink),
+        pw.SizedBox(height: 2),
+        pw.Text('Authorized Signatory', style: style(size: 10)),
+      ],
+    ),
+  );
+
+  final signoff = pw.Table(
+    border: box,
+    defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+    columnWidths: const {0: pw.FlexColumnWidth(), 1: pw.FlexColumnWidth()},
+    children: [
+      pw.TableRow(children: [instructionsPane, signaturePane]),
+    ],
+  );
+
+  final bank = pw.Table(
+    border: box,
+    children: [
+      pw.TableRow(
+        decoration: const pw.BoxDecoration(color: _gold),
+        children: [
+          pw.Center(child: heading('Bank Details')),
+          pw.Center(child: heading('QR Code for UPI Payments')),
+        ],
+      ),
+      pw.TableRow(
+        children: [
+          pad(
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                if (settings.bankDetails.isNotEmpty)
+                  pw.Text(settings.bankDetails, style: style(size: 10)),
+                if (settings.upiId.isNotEmpty)
+                  pw.Text('UPI ID: ${settings.upiId}', style: style(size: 10)),
+              ],
+            ),
+          ),
+          pad(pw.Center(child: image(settings.upiQr, height: 84))),
+        ],
+      ),
+    ],
+  );
 
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.fromLTRB(36, 30, 36, 30),
+      margin: const pw.EdgeInsets.fromLTRB(36, 24, 36, 24),
       header: (_) => header(),
       footer: footer,
       build: (_) => [
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            party('Delivered to', bill.deliveredTo),
-            pw.SizedBox(width: 16),
-            party('Bill to', bill.billTo),
-            pw.SizedBox(width: 16),
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                pw.Text(
-                  'Bill No.',
-                  style: style(size: 9, bold: true, color: _navy),
-                ),
-                pw.Text(number, style: style(size: 11, semiBold: true)),
-                pw.SizedBox(height: 6),
-                pw.Text(
-                  'Date',
-                  style: style(size: 9, bold: true, color: _navy),
-                ),
-                pw.Text(
-                  _longDate(issued),
-                  style: style(size: 11, semiBold: true),
-                ),
-              ],
-            ),
-          ],
+        parties,
+        pw.SizedBox(height: 8),
+        numberAndDate,
+        pw.SizedBox(height: 8),
+        items,
+        totals,
+        pw.SizedBox(height: 12),
+        pw.Text(
+          'AMOUNT IN WORDS',
+          style: style(size: 11, bold: true, color: _gold),
         ),
-        pw.SizedBox(height: 18),
-        table,
-        pw.SizedBox(height: 10),
-        if (bill.roundOffPaise != 0)
-          totalRow(
-            'Round off',
-            '${bill.roundOffPaise > 0 ? '+' : '-'}${Money.format(bill.roundOffPaise.abs())}',
-          ),
-        totalRow(
-          'Total amount (inclusive of all taxes)',
-          '₹ ${Money.format(bill.totalPaise)}',
-          strong: true,
+        pw.SizedBox(height: 3),
+        pw.Text(
+          '${amountInWords(bill.totalPaise)}.',
+          style: style(size: 10.5, semiBold: true, color: _muted),
         ),
         pw.SizedBox(height: 8),
-        pw.Text(
-          amountInWords(bill.totalPaise),
-          style: style(size: 10, semiBold: true, color: _navy),
-        ),
-        if (instructions.isNotEmpty) ...[
-          pw.SizedBox(height: 16),
-          pw.Text(
-            'Instructions',
-            style: style(size: 10, bold: true, color: _navy),
-          ),
-          pw.SizedBox(height: 3),
-          pw.Text(instructions, style: style(size: 9.5)),
-        ],
-        pw.SizedBox(height: 22),
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.end,
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Expanded(
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'Bank details',
-                    style: style(size: 10, bold: true, color: _navy),
-                  ),
-                  pw.SizedBox(height: 3),
-                  if (settings.bankDetails.isNotEmpty)
-                    pw.Text(settings.bankDetails, style: style(size: 9.5)),
-                  if (settings.upiId.isNotEmpty) ...[
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      'UPI ID: ${settings.upiId}',
-                      style: style(size: 9.5),
-                    ),
-                  ],
-                  if (settings.upiQr != null) ...[
-                    pw.SizedBox(height: 6),
-                    image(settings.upiQr, height: 72),
-                  ],
-                ],
-              ),
-            ),
-            pw.SizedBox(width: 24),
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
-              children: [
-                pw.Text(
-                  'for ${BillingSettings.trustName}',
-                  style: style(size: 10, semiBold: true),
-                ),
-                pw.Row(
-                  children: [
-                    image(settings.signature, height: 44),
-                    pw.SizedBox(width: 8),
-                    image(settings.seal, height: 56),
-                  ],
-                ),
-                if (settings.signatoryName.isNotEmpty)
-                  pw.Text(
-                    settings.signatoryName,
-                    style: style(size: 10, bold: true),
-                  ),
-                if (settings.signatoryDesignation.isNotEmpty)
-                  pw.Text(settings.signatoryDesignation, style: style(size: 9)),
-                pw.Text(
-                  _longDate(issued),
-                  style: style(size: 9, color: _muted),
-                ),
-              ],
-            ),
-          ],
-        ),
+        signoff,
+        pw.SizedBox(height: 8),
+        bank,
       ],
     ),
   );

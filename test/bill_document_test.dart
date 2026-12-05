@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:buildspace_erp/features/billing/data/bill_document.dart';
 import 'package:buildspace_erp/features/billing/domain/bill.dart';
+import 'package:buildspace_erp/features/billing/domain/bill_instructions.dart';
 import 'package:buildspace_erp/features/billing/domain/billing_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -53,11 +54,12 @@ Bill _bill(int lines) => Bill(
   ],
 );
 
-const _settings = BillingSettings(
-  signatoryName: 'Authorised Signatory',
-  signatoryDesignation: 'Trustee',
-  bankDetails: 'Account name: Akanksha Charitable Trust\nIFSC: XXXX0000000',
-  upiId: 'akanksha@upi',
+final _settings = BillingSettings.templateDefaults.withDefaults(
+  BillingSettings(
+    signature: File('assets/billing/signature.png').readAsBytesSync(),
+    seal: File('assets/billing/seal.jpg').readAsBytesSync(),
+    upiQr: File('assets/billing/upi_qr.png').readAsBytesSync(),
+  ),
 );
 
 void main() {
@@ -77,5 +79,34 @@ void main() {
     ).firstMatch(String.fromCharCodes(bytes));
     expect(int.parse(count!.group(1)!), greaterThan(1));
     File('build/bill_samples/long.pdf').writeAsBytesSync(bytes);
+  });
+
+  test('instructions: typed notes win, numbers are stripped', () {
+    final bill = _bill(0).copyWith(instructions: '1. Keep dry
+
+2) Do not bend');
+    expect(billInstructionLines(bill), ['Keep dry', 'Do not bend']);
+  });
+
+  test('instructions: a 3D print with no notes gets the template notes', () {
+    final bill = _bill(0).copyWith(instructions: '');
+    expect(billInstructionLines(bill), isEmpty); // lines have no kind yet
+    final printing = Bill(
+      id: 'p',
+      status: BillStatus.issued,
+      service: ServiceKind.printing3d,
+      billTo: const BillParty(name: 'A'),
+      deliveredTo: const BillParty(name: 'A'),
+      lines: const [
+        BillLine(
+          description: 'x',
+          quantity: 1,
+          unit: 'g',
+          ratePaise: 100,
+          kind: ServiceKind.printing3d,
+        ),
+      ],
+    );
+    expect(billInstructionLines(printing), hasLength(3));
   });
 }
