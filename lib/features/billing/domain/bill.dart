@@ -129,8 +129,10 @@ class Bill {
   bool get isDraft => status == BillStatus.draft;
   bool get isIssued => status == BillStatus.issued;
   bool get isUnpaid => isIssued && !isPaid;
-  bool get archivePending =>
-      isIssued && (!localArchived || driveStatus == 'pending');
+
+  /// The local PDF copy is missing. The Drive copy is tracked by
+  /// [driveStatus] once Drive archiving is connected.
+  bool get archivePending => isIssued && !localArchived;
 
   int get subtotalPaise => lines.fold(0, (sum, l) => sum + l.amountPaise);
 
