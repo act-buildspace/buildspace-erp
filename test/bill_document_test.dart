@@ -82,9 +82,9 @@ void main() {
   });
 
   test('instructions: typed notes win, numbers are stripped', () {
-    final bill = _bill(0).copyWith(instructions: '1. Keep dry
-
-2) Do not bend');
+    final bill = _bill(
+      0,
+    ).copyWith(instructions: '1. Keep dry\n\n2) Do not bend');
     expect(billInstructionLines(bill), ['Keep dry', 'Do not bend']);
   });
 
