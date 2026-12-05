@@ -10,6 +10,7 @@ import '../features/auth/splash_screen.dart';
 import '../features/billing/presentation/bill_detail_screen.dart';
 import '../features/billing/presentation/bill_editor_screen.dart';
 import '../features/billing/presentation/billing_screen.dart';
+import '../features/billing/presentation/billing_settings_screen.dart';
 import '../features/dashboard/home_screen.dart';
 import '../features/inventory/inventory_screen.dart';
 import '../features/projects/projects_screen.dart';
@@ -88,15 +89,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(path: 'new', builder: (_, _) => const BillEditorScreen()),
               GoRoute(
+                path: 'settings',
+                builder: (_, _) => const BillingSettingsScreen(),
+              ),
+              GoRoute(
                 path: ':id',
                 builder: (_, state) =>
                     BillDetailScreen(billId: state.pathParameters['id']!),
                 routes: [
                   GoRoute(
                     path: 'edit',
-                    builder: (_, state) => BillEditorScreen(
-                      billId: state.pathParameters['id'],
-                    ),
+                    builder: (_, state) =>
+                        BillEditorScreen(billId: state.pathParameters['id']),
                   ),
                 ],
               ),

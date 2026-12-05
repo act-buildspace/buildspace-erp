@@ -1,8 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:buildspace_erp/app/app.dart';
 import 'package:buildspace_erp/core/auth/app_user.dart';
 import 'package:buildspace_erp/core/auth/auth_repository.dart';
 import 'package:buildspace_erp/core/auth/providers.dart';
+import 'package:buildspace_erp/features/billing/application/billing_documents.dart';
 import 'package:buildspace_erp/features/billing/application/billing_providers.dart';
+import 'package:buildspace_erp/features/billing/data/fake_billing_settings_repository.dart';
+import 'package:buildspace_erp/features/billing/domain/bill_archive.dart';
 import 'package:buildspace_erp/features/billing/data/fake_bill_repository.dart';
 import 'package:buildspace_erp/features/billing/domain/bill.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +26,20 @@ class _Auth implements AuthRepository {
   Future<void> signInWithGoogle() async {}
   @override
   Future<void> signOut() async {}
+}
+
+class _FakeDocs extends BillDocuments {
+  _FakeDocs(super.ref) : _ref = ref;
+  final Ref _ref;
+  @override
+  Future<Uint8List> render(Bill bill) async => Uint8List(4);
+  @override
+  Future<ArchiveResult> archive(Bill bill) async {
+    await _ref
+        .read(billRepositoryProvider)
+        .markArchived(bill.id, localArchived: true);
+    return const ArchiveResult(path: 'Documents/bills/2026/09/x.pdf');
+  }
 }
 
 Bill _draft(String id, String name) => Bill(
@@ -62,6 +81,10 @@ Future<FakeBillRepository> _open(
       overrides: [
         authRepositoryProvider.overrideWithValue(_Auth(role)),
         billRepositoryProvider.overrideWithValue(repo),
+        billingSettingsRepositoryProvider.overrideWithValue(
+          FakeBillingSettingsRepository(),
+        ),
+        billDocumentsProvider.overrideWith(_FakeDocs.new),
       ],
       child: const BuildSpaceApp(),
     ),
@@ -117,6 +140,9 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.textContaining('Bill 2'), findsWidgets);
+    expect(find.textContaining('PDF saved to'), findsOneWidget);
+    expect(find.text('PDF copy'), findsOneWidget);
+    expect(find.text('Print or save PDF'), findsOneWidget);
     expect(find.text('Unpaid'), findsOneWidget);
     expect(find.text('Edit'), findsNothing);
 
@@ -124,6 +150,33 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Paid'), findsOneWidget);
     await repo.setPaid('d1', paid: false);
+  });
+
+  testWidgets('the issue dialog warns when bill settings are incomplete', (
+    t,
+  ) async {
+    await _open(
+      t,
+      Role.admin,
+      '/billing/d1',
+      seed: [_draft('d1', 'St Mary School')],
+    );
+    await t.tap(find.text('Issue bill'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Bill settings are incomplete'), findsOneWidget);
+  });
+
+  testWidgets('only an admin sees the PDF tools and bill settings', (t) async {
+    final issued = _draft('i1', 'Asha Rao').copyWith(
+      status: BillStatus.issued,
+      number: '20260926001',
+      issuedAt: DateTime(2026, 9, 26),
+    );
+    await _open(t, Role.lead, '/billing/i1', seed: [issued]);
+    expect(find.text('PDF copy'), findsNothing);
+    GoRouter.of(t.element(find.byType(Scaffold).first)).go('/billing');
+    await t.pumpAndSettle();
+    expect(find.text('Bill settings'), findsNothing);
   });
 
   testWidgets('a lead cannot reach the paid switch', (t) async {

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/page_scaffold.dart';
+import '../application/billing_documents.dart';
 import '../application/billing_providers.dart';
 import '../domain/bill.dart';
 import '../domain/bill_repository.dart';
@@ -38,6 +40,8 @@ class BillDetailScreen extends ConsumerWidget {
     final bill = ref.watch(billProvider(billId));
     final perms = ref.watch(billingPermissionsProvider);
     final repo = ref.read(billRepositoryProvider);
+    // Loaded ahead of Issue so the dialog can warn about missing details.
+    if (perms.canIssue) ref.watch(billingSettingsProvider);
 
     if (bill == null) {
       return PageScaffold(
@@ -78,18 +82,28 @@ class BillDetailScreen extends ConsumerWidget {
             if (bill.problems.isNotEmpty) {
               return _run(context, () async => bill.problems.first);
             }
+            final settings = ref.read(billingSettingsProvider).value;
             final ok = await confirmDialog(
               context,
               title: 'Issue this bill to ${bill.title}?',
               body:
                   'It gets the next bill number for today and is locked. '
-                  'You cannot edit it afterwards.',
+                  'You cannot edit it afterwards.'
+                  '${settings != null && !settings.isComplete ? '\n\nBill settings are incomplete, so the signatory, bank details or UPI ID will be missing from the PDF.' : ''}',
               confirmLabel: 'Issue bill',
             );
             if (!ok || !context.mounted) return;
             await _run(context, () async {
               final issued = await repo.issue(bill.id);
-              return 'Issued as bill ${issued.number}';
+              try {
+                final saved = await ref
+                    .read(billDocumentsProvider)
+                    .archive(issued);
+                return 'Issued as bill ${issued.number}. PDF saved to ${saved.path}';
+              } catch (e) {
+                return 'Issued as bill ${issued.number}. '
+                    '${archiveFailureMessage(e)} Use Save PDF copy to try again.';
+              }
             });
           },
           child: const Text('Issue bill'),
@@ -139,6 +153,10 @@ class BillDetailScreen extends ConsumerWidget {
               }),
             ),
           ),
+        ],
+        if (bill.isIssued && perms.canIssue) ...[
+          const SizedBox(height: 16),
+          _PdfCard(bill: bill, run: (a) => _run(context, a)),
         ],
         const SizedBox(height: 16),
         _Parties(bill: bill),
@@ -276,6 +294,84 @@ class _LineRow extends StatelessWidget {
           style: tabular(theme.textTheme.titleSmall),
         ),
       ],
+    );
+  }
+}
+
+/// Admin tools for an issued bill's PDF: print or save it, and save the
+/// archive copy again when the first attempt failed.
+class _PdfCard extends ConsumerWidget {
+  const _PdfCard({required this.bill, required this.run});
+  final Bill bill;
+  final Future<void> Function(Future<String?> Function()) run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final docs = ref.read(billDocumentsProvider);
+    return BillSection(
+      title: 'PDF copy',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                bill.localArchived
+                    ? Icons.check_circle_outline
+                    : Icons.error_outline,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  bill.localArchived
+                      ? 'Saved on this computer in Documents, bills, year, month.'
+                      : 'Not saved yet.',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text('Google Drive copy: not connected yet.', style: muted),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: () => run(() async {
+                  final pdf = await docs.render(bill);
+                  await Printing.layoutPdf(
+                    name: 'Bill ${bill.number}',
+                    onLayout: (_) async => pdf,
+                  );
+                  return null;
+                }),
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('Print or save PDF'),
+              ),
+              if (bill.archivePending)
+                OutlinedButton.icon(
+                  onPressed: () => run(() async {
+                    try {
+                      final saved = await docs.archive(bill);
+                      return 'PDF saved to ${saved.path}';
+                    } catch (e) {
+                      return archiveFailureMessage(e);
+                    }
+                  }),
+                  icon: const Icon(Icons.save_alt_outlined),
+                  label: const Text('Save PDF copy'),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

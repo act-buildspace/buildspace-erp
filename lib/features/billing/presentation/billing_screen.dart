@@ -48,6 +48,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           ? '${Money.formatRupees(unpaid)} unpaid'
           : 'Bills for services the club sells',
       actions: [
+        if (perms.canIssue)
+          MediaQuery.sizeOf(context).width < 600
+              ? IconButton.outlined(
+                  tooltip: 'Bill settings',
+                  onPressed: () => context.go('/billing/settings'),
+                  icon: const Icon(Icons.tune),
+                )
+              : OutlinedButton.icon(
+                  onPressed: () => context.go('/billing/settings'),
+                  icon: const Icon(Icons.tune),
+                  label: const Text('Bill settings'),
+                ),
         FilledButton.icon(
           onPressed: () => context.go('/billing/new'),
           icon: const Icon(Icons.add),
