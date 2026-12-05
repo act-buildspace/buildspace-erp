@@ -77,6 +77,26 @@ Copy-Item dart_defines.example.json dart_defines.local.json
 
 `dart_defines.local.json` is gitignored. Never commit it.
 
+### Google Drive copy of bills
+
+Every issued bill is also uploaded to the admin's own Google Drive as
+`Bills/<year>/<month>/<BillNo>_<Name>.pdf`. The app only uses the
+`drive.file` scope, so it can see only files it created. In the Google Cloud
+project behind Firebase (project number `225189646759`):
+
+1. **APIs & Services, Library**: enable **Google Drive API**.
+2. **OAuth consent screen, Data access**: add the scope
+   `.../auth/drive.file` (non-sensitive, so no Google verification needed).
+   Add the admins as **test users** while the app is in Testing, or publish it.
+3. **Android**: an OAuth client of type Android for
+   `org.akankshatrust.buildspace_erp` with the SHA-1 of each signing key you
+   install with (debug and release). `google-services.json` already lists one.
+4. **Windows**: the Desktop OAuth client already used for sign-in, in
+   `dart_defines.local.json`. No new values are needed.
+
+Windows opens the browser to ask for Drive access when the first bill is
+issued in a session, then reuses the token for about an hour.
+
 ### Run
 
 Android (phone connected or emulator running):
