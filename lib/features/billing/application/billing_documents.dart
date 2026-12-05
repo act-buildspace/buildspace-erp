@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -18,9 +19,32 @@ final billingSettingsRepositoryProvider = Provider<BillingSettingsRepository>(
   (ref) => const UnconfiguredBillingSettingsRepository(),
 );
 
+/// The trust's details and images from the bill template. Anything the admin
+/// has not changed in Bill settings falls back to these.
+final billingDefaultsProvider = FutureProvider<BillingSettings>((ref) async {
+  Future<Uint8List> load(String path) async =>
+      (await rootBundle.load(path)).buffer.asUint8List();
+  const d = BillingSettings.templateDefaults;
+  return BillingSettings(
+    signatoryName: d.signatoryName,
+    signatoryDesignation: d.signatoryDesignation,
+    bankDetails: d.bankDetails,
+    upiId: d.upiId,
+    signature: await load('assets/billing/signature.png'),
+    seal: await load('assets/billing/seal.jpg'),
+    upiQr: await load('assets/billing/upi_qr.png'),
+  );
+});
+
 final billingSettingsProvider = StreamProvider<BillingSettings>(
   retry: (_, _) => null,
-  (ref) => ref.watch(billingSettingsRepositoryProvider).watch(),
+  (ref) async* {
+    final defaults = await ref.watch(billingDefaultsProvider.future);
+    yield* ref
+        .watch(billingSettingsRepositoryProvider)
+        .watch()
+        .map((s) => s.withDefaults(defaults));
+  },
 );
 
 Future<Directory> _documentsFolder() => getApplicationDocumentsDirectory();
