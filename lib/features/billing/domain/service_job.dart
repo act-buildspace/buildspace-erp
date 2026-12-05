@@ -47,6 +47,27 @@ class ServiceJob {
   /// What the item is, e.g. "Chassis bracket". Optional.
   final String title;
 
+  /// Total time per item in whole seconds.
+  int get seconds => (hours * 3600).round();
+
+  /// Hours as a number for the multiplication: 1 h 30 min is 1.5.
+  static double hoursFrom({int hours = 0, int minutes = 0, int seconds = 0}) =>
+      (hours * 3600 + minutes * 60 + seconds) / 3600;
+
+  /// The time per item as printed on the bill, e.g. "1 h 30 min" or
+  /// "2 min 15 s". Empty when there is no time.
+  String get durationLabel {
+    final total = seconds;
+    final h = total ~/ 3600;
+    final m = (total % 3600) ~/ 60;
+    final s = total % 60;
+    return [
+      if (h > 0) '$h h',
+      if (m > 0) '$m min',
+      if (s > 0) '$s s',
+    ].join(' ');
+  }
+
   bool get isPrinting => kind == ServiceKind.printing3d;
 
   int get timeCostPaise => (hours * hourRatePaise).round();
@@ -73,8 +94,8 @@ class ServiceJob {
   /// The single bill line for this job.
   BillLine toLine() {
     final parts = <String>[
-      if (hours > 0)
-        '${_n(hours)} h ${isPrinting ? 'print time' : 'engraving time'}',
+      if (seconds > 0)
+        '$durationLabel ${isPrinting ? 'print time' : 'engraving time'}',
       if (isPrinting && grams > 0) '${_n(grams)} g filament',
       if (!isPrinting && itemCostPaise > 0)
         'item cost ${Money.formatRupees(itemCostPaise)}',

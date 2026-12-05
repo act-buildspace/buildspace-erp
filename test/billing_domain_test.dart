@@ -1,6 +1,7 @@
 import 'package:buildspace_erp/features/billing/domain/amount_in_words.dart';
 import 'package:buildspace_erp/features/billing/domain/bill.dart';
 import 'package:buildspace_erp/features/billing/domain/bill_archive_path.dart';
+import 'package:buildspace_erp/features/billing/domain/contact_check.dart';
 import 'package:buildspace_erp/features/billing/domain/money.dart';
 import 'package:buildspace_erp/features/billing/domain/service_job.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ Bill _bill(List<BillLine> lines) => Bill(
 
 void main() {
   serviceJobTests();
+  durationTests();
   mixedBillTests();
   group('Money', () {
     test('parses typed amounts into paise', () {
@@ -130,23 +132,28 @@ void main() {
   group('BillArchivePath', () {
     final issued = DateTime(2026, 9, 26);
 
-    test('uses year and month folders and the dated name', () {
+    test('uses year and month folders and BillNo_Name', () {
       final p = BillArchivePath.forBill(
         issued: issued,
         billedTo: 'Asha Rao',
         number: '20260926001',
       );
-      expect(p.relative, 'bills/2026/09/2026-09-26_Asha-Rao.pdf');
+      expect(p.relative, 'bills/2026/09/20260926001_Asha-Rao.pdf');
     });
 
-    test('appends the bill number when the name is taken', () {
-      final p = BillArchivePath.forBill(
+    test('the same name on two bills gives two different files', () {
+      final a = BillArchivePath.forBill(
+        issued: issued,
+        billedTo: 'Asha Rao',
+        number: '20260926001',
+      );
+      final b = BillArchivePath.forBill(
         issued: issued,
         billedTo: 'Asha Rao',
         number: '20260926002',
-        taken: {'2026-09-26_Asha-Rao.pdf'},
       );
-      expect(p.fileName, '2026-09-26_Asha-Rao_20260926002.pdf');
+      expect(a.fileName, isNot(b.fileName));
+      expect(b.fileName, '20260926002_Asha-Rao.pdf');
     });
 
     test('removes characters Windows and Drive dislike', () {
@@ -155,6 +162,47 @@ void main() {
         "St.-Mary's-School-AB",
       );
       expect(BillArchivePath.safeName('   '), 'Bill');
+    });
+  });
+}
+
+void durationTests() {
+  group('duration', () {
+    test('hours, minutes and seconds become hours for the sum', () {
+      expect(ServiceJob.hoursFrom(hours: 1, minutes: 30), 1.5);
+      expect(ServiceJob.hoursFrom(minutes: 90), 1.5);
+      expect(ServiceJob.hoursFrom(minutes: 1, seconds: 30), 0.025);
+    });
+
+    test('is printed as h, min and s', () {
+      const job = ServiceJob(
+        kind: ServiceKind.laserEngraving,
+        hours: 0.025,
+        itemCostPaise: 0,
+      );
+      expect(job.durationLabel, '1 min 30 s');
+      expect(job.timeCostPaise, 125);
+    });
+  });
+
+  group('ContactCheck', () {
+    test('accepts phone numbers and emails', () {
+      for (final ok in [
+        '9876543210',
+        '+91 98765 43210',
+        '098765-43210',
+        '0824 2456789',
+        'asha.rao@school.edu.in',
+      ]) {
+        expect(ContactCheck.problem(ok), isNull, reason: ok);
+      }
+    });
+
+    test('says what to fix otherwise', () {
+      expect(ContactCheck.problem(''), isNotNull);
+      expect(ContactCheck.problem('12345'), contains('10-digit'));
+      expect(ContactCheck.problem('asha@school'), contains('email like'));
+      expect(ContactCheck.problem('5876543210'), isNotNull);
     });
   });
 }
@@ -175,7 +223,7 @@ void serviceJobTests() {
       final line = job.toLine();
       expect(line.quantity, 2);
       expect(line.amountPaise, 50000);
-      expect(line.description, contains('3.5 h print time'));
+      expect(line.description, contains('3 h 30 min print time'));
       expect(line.description, contains('42 g filament'));
       expect(line.description, contains('discount'));
     });

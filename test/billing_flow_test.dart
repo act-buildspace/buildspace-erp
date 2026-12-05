@@ -95,6 +95,32 @@ Future<FakeBillRepository> _open(
   return repo;
 }
 
+/// The details every bill needs besides its items.
+Future<void> _fillParty(WidgetTester t) async {
+  Future<void> type(String label, String value) =>
+      t.enterText(find.widgetWithText(TextField, label).first, value);
+  await type('Name or institution *', 'Ravi Kumar');
+  await type('Address *', '12 MG Road, Puttur');
+  await type('Phone or email *', '9876543210');
+}
+
+Future<void> _time(
+  WidgetTester t, {
+  int hours = 0,
+  int minutes = 0,
+  int? seconds,
+  bool last = false,
+}) async {
+  Future<void> type(String label, int v) {
+    final f = find.widgetWithText(TextField, label);
+    return t.enterText(last ? f.last : f.first, '$v');
+  }
+
+  await type('Hours *', hours);
+  await type('Minutes *', minutes);
+  if (seconds != null) await type('Seconds *', seconds);
+}
+
 void main() {
   testWidgets('a lead sees drafts but cannot issue', (t) async {
     await _open(
@@ -103,6 +129,10 @@ void main() {
       '/billing',
       seed: [_draft('d1', 'St Mary School')],
     );
+    // The list opens on Unpaid, so a draft is under Drafts.
+    expect(find.text('St Mary School'), findsNothing);
+    await t.tap(find.text('Drafts'));
+    await t.pumpAndSettle();
     expect(find.text('St Mary School'), findsOneWidget);
     expect(find.text('Draft a bill'), findsOneWidget);
     await t.tap(find.text('St Mary School'));
@@ -152,9 +182,7 @@ void main() {
     await repo.setPaid('d1', paid: false);
   });
 
-  testWidgets('the issue dialog warns when bill settings are incomplete', (
-    t,
-  ) async {
+  testWidgets('bill settings start from the trust template', (t) async {
     await _open(
       t,
       Role.admin,
@@ -163,7 +191,7 @@ void main() {
     );
     await t.tap(find.text('Issue bill'));
     await t.pumpAndSettle();
-    expect(find.textContaining('Bill settings are incomplete'), findsOneWidget);
+    expect(find.textContaining('Bill settings are incomplete'), findsNothing);
   });
 
   testWidgets('only an admin sees the PDF tools and bill settings', (t) async {
@@ -195,18 +223,12 @@ void main() {
     t,
   ) async {
     await _open(t, Role.lead, '/billing/new');
-    expect(find.text('Item 1 description'), findsNothing);
+    expect(find.text('Item 1 description *'), findsNothing);
+    await _fillParty(t);
+    await t.enterText(find.widgetWithText(TextField, 'Number of items *'), '2');
+    await _time(t, hours: 3, minutes: 30);
     await t.enterText(
-      find.widgetWithText(TextField, 'Name or institution').first,
-      'Ravi Kumar',
-    );
-    await t.enterText(find.widgetWithText(TextField, 'Number of items'), '2');
-    await t.enterText(
-      find.widgetWithText(TextField, 'Duration per item (hours)'),
-      '3.5',
-    );
-    await t.enterText(
-      find.widgetWithText(TextField, 'Weight per item (grams)'),
+      find.widgetWithText(TextField, 'Weight per item (grams) *'),
       '42',
     );
     await t.enterText(
@@ -219,7 +241,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Draft bill'), findsOneWidget);
     expect(
-      find.textContaining('3D printing: 3.5 h print time'),
+      find.textContaining('3D printing: 3 h 30 min print time'),
       findsOneWidget,
     );
     expect(find.text('₹500.00'), findsWidgets);
@@ -233,16 +255,13 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Project guidance').last);
     await t.pumpAndSettle();
-    expect(find.text('Quantity'), findsNothing);
+    expect(find.text('Quantity *'), findsNothing);
+    await _fillParty(t);
     await t.enterText(
-      find.widgetWithText(TextField, 'Name or institution').first,
-      'Ravi Kumar',
-    );
-    await t.enterText(
-      find.widgetWithText(TextField, 'Item 1 description'),
+      find.widgetWithText(TextField, 'Item 1 description *'),
       'Robotics project guidance, one month',
     );
-    await t.enterText(find.widgetWithText(TextField, 'Amount'), '1500');
+    await t.enterText(find.widgetWithText(TextField, 'Amount *'), '1500');
     await t.pumpAndSettle();
     expect(find.text('₹1,500.00'), findsWidgets);
     await t.tap(find.text('Save draft'));
@@ -257,33 +276,24 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Components').last);
     await t.pumpAndSettle();
+    await _fillParty(t);
     await t.enterText(
-      find.widgetWithText(TextField, 'Name or institution').first,
-      'Ravi Kumar',
-    );
-    await t.enterText(
-      find.widgetWithText(TextField, 'Item 1 description'),
+      find.widgetWithText(TextField, 'Item 1 description *'),
       'Servo motor',
     );
-    await t.enterText(find.widgetWithText(TextField, 'Quantity'), '2');
-    await t.enterText(find.widgetWithText(TextField, 'Rate'), '150.50');
+    await t.enterText(find.widgetWithText(TextField, 'Quantity *'), '2');
+    await t.enterText(find.widgetWithText(TextField, 'Rate *'), '150.50');
     await t.pumpAndSettle();
     expect(find.text('₹301.00'), findsWidgets);
   });
 
   testWidgets('one bill carries a print, an engraving and guidance', (t) async {
     await _open(t, Role.lead, '/billing/new', size: const Size(1400, 3200));
-    await t.enterText(
-      find.widgetWithText(TextField, 'Name or institution').first,
-      'Ravi Kumar',
-    );
+    await _fillParty(t);
     // Item 1: 3D print, 1 item, 2 hours, 10 g  -> 100 + 20 = 120.
+    await _time(t, hours: 2);
     await t.enterText(
-      find.widgetWithText(TextField, 'Duration per item (hours)'),
-      '2',
-    );
-    await t.enterText(
-      find.widgetWithText(TextField, 'Weight per item (grams)'),
+      find.widgetWithText(TextField, 'Weight per item (grams) *'),
       '10',
     );
 
@@ -295,12 +305,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Laser engraving').last);
     await t.pumpAndSettle();
+    await _time(t, hours: 1, seconds: 0, last: true);
     await t.enterText(
-      find.widgetWithText(TextField, 'Duration per item (hours)').last,
-      '1',
-    );
-    await t.enterText(
-      find.widgetWithText(TextField, 'Cost of each item'),
+      find.widgetWithText(TextField, 'Cost of each item *'),
       '150',
     );
 
@@ -313,10 +320,10 @@ void main() {
     await t.tap(find.text('Project guidance').last);
     await t.pumpAndSettle();
     await t.enterText(
-      find.widgetWithText(TextField, 'Item 3 description'),
+      find.widgetWithText(TextField, 'Item 3 description *'),
       'Robotics guidance',
     );
-    await t.enterText(find.widgetWithText(TextField, 'Amount'), '1500');
+    await t.enterText(find.widgetWithText(TextField, 'Amount *'), '1500');
     await t.pumpAndSettle();
 
     // 120 + 200 + 1500 = 1,820 on a single bill.
@@ -325,7 +332,6 @@ void main() {
     await t.tap(find.text('Save draft'));
     await t.pumpAndSettle();
     expect(find.text('Draft bill'), findsOneWidget);
-    expect(find.textContaining('Several services'), findsOneWidget);
     expect(find.textContaining('3D printing: 2 h print time'), findsOneWidget);
     expect(
       find.textContaining('Laser engraving: 1 h engraving time'),
@@ -347,11 +353,52 @@ void main() {
     expect(find.byTooltip('Remove item 1'), findsNothing);
   });
 
-  testWidgets('saving without a name asks for one', (t) async {
-    await _open(t, Role.lead, '/billing/new');
+  testWidgets('saving with empty fields marks each required one', (t) async {
+    await _open(t, Role.lead, '/billing/new', size: const Size(1400, 2000));
     await t.tap(find.text('Save draft'));
     await t.pumpAndSettle();
     expect(find.text('Enter who the bill is for.'), findsOneWidget);
+    expect(find.text('Enter the address.'), findsOneWidget);
+    expect(find.text('Enter a phone number or email.'), findsOneWidget);
+    expect(find.text('Enter 0 if none.'), findsNWidgets(2));
+    expect(find.text('Enter the weight in grams.'), findsOneWidget);
+    expect(find.text('Draft bill'), findsNothing);
+  });
+
+  testWidgets('a wrong phone number or email is explained', (t) async {
+    await _open(t, Role.lead, '/billing/new', size: const Size(1400, 2000));
+    await _fillParty(t);
+    final contact = find.widgetWithText(TextField, 'Phone or email *').first;
+    await t.enterText(contact, '12345');
+    await t.tap(find.text('Save draft'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Enter a 10-digit phone number or an email.'),
+      findsOneWidget,
+    );
+    await t.enterText(contact, 'ravi@school');
+    await t.pumpAndSettle();
+    expect(find.text('Enter an email like name@example.com.'), findsOneWidget);
+    await t.enterText(contact, 'ravi@school.in');
+    await t.pumpAndSettle();
+    expect(find.textContaining('Enter an'), findsNothing);
+  });
+
+  testWidgets('a bill that costs nothing cannot be saved', (t) async {
+    await _open(t, Role.lead, '/billing/new', size: const Size(1400, 2000));
+    await _fillParty(t);
+    await _time(t, hours: 0, minutes: 0);
+    await t.enterText(
+      find.widgetWithText(TextField, 'Weight per item (grams) *'),
+      '0',
+    );
+    await t.tap(find.text('Save draft'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Add at least one item that costs more than ₹0.'),
+      findsWidgets,
+    );
+    expect(find.text('Draft bill'), findsNothing);
   });
 
   testWidgets('billing fits a phone without overflow', (t) async {
