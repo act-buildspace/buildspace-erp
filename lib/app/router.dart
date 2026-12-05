@@ -7,7 +7,9 @@ import '../core/auth/providers.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/pending_screen.dart';
 import '../features/auth/splash_screen.dart';
-import '../features/billing/billing_screen.dart';
+import '../features/billing/presentation/bill_detail_screen.dart';
+import '../features/billing/presentation/bill_editor_screen.dart';
+import '../features/billing/presentation/billing_screen.dart';
 import '../features/dashboard/home_screen.dart';
 import '../features/inventory/inventory_screen.dart';
 import '../features/projects/projects_screen.dart';
@@ -80,7 +82,26 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(path: '/projects', builder: (_, _) => const ProjectsScreen()),
           GoRoute(path: '/requests', builder: (_, _) => const RequestsScreen()),
-          GoRoute(path: '/billing', builder: (_, _) => const BillingScreen()),
+          GoRoute(
+            path: '/billing',
+            builder: (_, _) => const BillingScreen(),
+            routes: [
+              GoRoute(path: 'new', builder: (_, _) => const BillEditorScreen()),
+              GoRoute(
+                path: ':id',
+                builder: (_, state) =>
+                    BillDetailScreen(billId: state.pathParameters['id']!),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (_, state) => BillEditorScreen(
+                      billId: state.pathParameters['id'],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
           GoRoute(path: '/reports', builder: (_, _) => const ReportsScreen()),
           GoRoute(path: '/admin', builder: (_, _) => const PeopleScreen()),
         ],

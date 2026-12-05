@@ -1,0 +1,166 @@
+import 'package:buildspace_erp/app/app.dart';
+import 'package:buildspace_erp/core/auth/app_user.dart';
+import 'package:buildspace_erp/core/auth/auth_repository.dart';
+import 'package:buildspace_erp/core/auth/providers.dart';
+import 'package:buildspace_erp/features/billing/application/billing_providers.dart';
+import 'package:buildspace_erp/features/billing/data/fake_bill_repository.dart';
+import 'package:buildspace_erp/features/billing/domain/bill.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+class _Auth implements AuthRepository {
+  _Auth(this.role);
+  final Role role;
+  @override
+  Stream<AppUser?> watchUser() => Stream.value(
+    AppUser(uid: 'u', email: 'a@b.c', name: 'Asha Rao', role: role),
+  );
+  @override
+  Future<void> signInWithGoogle() async {}
+  @override
+  Future<void> signOut() async {}
+}
+
+Bill _draft(String id, String name) => Bill(
+  id: id,
+  status: BillStatus.draft,
+  service: ServiceKind.printing3d,
+  billTo: BillParty(name: name),
+  deliveredTo: BillParty(name: name),
+  lines: const [
+    BillLine(description: 'Filament', quantity: 42, unit: 'gram', ratePaise: 200),
+    BillLine(description: 'Print time', quantity: 3.5, unit: 'hour', ratePaise: 5000),
+  ],
+  createdAt: DateTime(2026, 9, 26),
+);
+
+Future<FakeBillRepository> _open(
+  WidgetTester t,
+  Role role,
+  String path, {
+  List<Bill> seed = const [],
+  Size size = const Size(1400, 1100),
+}) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final repo = FakeBillRepository(isAdmin: role.isAdmin, seed: seed);
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(_Auth(role)),
+        billRepositoryProvider.overrideWithValue(repo),
+      ],
+      child: const BuildSpaceApp(),
+    ),
+  );
+  await t.pumpAndSettle();
+  GoRouter.of(t.element(find.byType(Scaffold).first)).go(path);
+  await t.pumpAndSettle();
+  return repo;
+}
+
+void main() {
+  testWidgets('a lead sees drafts but cannot issue', (t) async {
+    await _open(t, Role.lead, '/billing', seed: [_draft('d1', 'St Mary School')]);
+    expect(find.text('St Mary School'), findsOneWidget);
+    expect(find.text('Draft a bill'), findsOneWidget);
+    await t.tap(find.text('St Mary School'));
+    await t.pumpAndSettle();
+    expect(find.text('Draft bill'), findsOneWidget);
+    expect(find.text('Issue bill'), findsNothing);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('₹259.00'), findsWidgets);
+  });
+
+  testWidgets('an admin issues a draft after confirming, then marks it paid',
+      (t) async {
+    final repo = await _open(
+      t,
+      Role.admin,
+      '/billing/d1',
+      seed: [_draft('d1', 'St Mary School')],
+    );
+    await t.tap(find.text('Issue bill'));
+    await t.pumpAndSettle();
+    // Second step: nothing is issued until the dialog is confirmed.
+    expect(find.text('Issue this bill to St Mary School?'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(find.text('Draft bill'), findsOneWidget);
+
+    await t.tap(find.text('Issue bill'));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Issue bill'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('Bill 2'), findsWidgets);
+    expect(find.text('Unpaid'), findsOneWidget);
+    expect(find.text('Edit'), findsNothing);
+
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect(find.text('Paid'), findsOneWidget);
+    await repo.setPaid('d1', paid: false);
+  });
+
+  testWidgets('a lead cannot reach the paid switch', (t) async {
+    final issued = _draft('i1', 'Asha Rao').copyWith(
+      status: BillStatus.issued,
+      number: '20260926001',
+      issuedAt: DateTime(2026, 9, 26),
+    );
+    await _open(t, Role.lead, '/billing/i1', seed: [issued]);
+    expect(find.text('Bill 20260926001'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
+    expect(find.text('Edit'), findsNothing);
+  });
+
+  testWidgets('drafting a new bill saves and shows the total', (t) async {
+    await _open(t, Role.lead, '/billing/new');
+    expect(find.text('New bill'), findsOneWidget);
+    await t.enterText(
+      find.widgetWithText(TextField, 'Name or institution').first,
+      'Ravi Kumar',
+    );
+    await t.enterText(
+      find.widgetWithText(TextField, 'Item 1 description'),
+      'Laser engraved plaque',
+    );
+    await t.enterText(find.widgetWithText(TextField, 'Quantity'), '2');
+    await t.enterText(find.widgetWithText(TextField, 'Rate'), '150.50');
+    await t.pumpAndSettle();
+    expect(find.text('₹301.00'), findsWidgets);
+    await t.tap(find.text('Save draft'));
+    await t.pumpAndSettle();
+    expect(find.text('Draft bill'), findsOneWidget);
+    expect(find.text('Ravi Kumar'), findsWidgets);
+    expect(find.text('Laser engraved plaque'), findsOneWidget);
+  });
+
+  testWidgets('saving without a name asks for one', (t) async {
+    await _open(t, Role.lead, '/billing/new');
+    await t.tap(find.text('Save draft'));
+    await t.pumpAndSettle();
+    expect(find.text('Enter who the bill is for.'), findsOneWidget);
+  });
+
+  testWidgets('billing fits a phone without overflow', (t) async {
+    await _open(
+      t,
+      Role.admin,
+      '/billing/new',
+      size: const Size(390, 850),
+    );
+    expect(t.takeException(), isNull);
+    GoRouter.of(t.element(find.byType(Scaffold).first)).go('/billing');
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+}
