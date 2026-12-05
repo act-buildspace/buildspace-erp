@@ -191,26 +191,85 @@ void main() {
     expect(find.text('Edit'), findsNothing);
   });
 
-  testWidgets('drafting a new bill saves and shows the total', (t) async {
+  testWidgets('a 3D printing job is billed as one entry with a discount', (
+    t,
+  ) async {
     await _open(t, Role.lead, '/billing/new');
-    expect(find.text('New bill'), findsOneWidget);
+    expect(find.text('3D printing job'), findsOneWidget);
+    expect(find.text('Item 1 description'), findsNothing);
+    await t.enterText(
+      find.widgetWithText(TextField, 'Name or institution').first,
+      'Ravi Kumar',
+    );
+    await t.enterText(find.widgetWithText(TextField, 'Number of items'), '2');
+    await t.enterText(
+      find.widgetWithText(TextField, 'Duration per item (hours)'),
+      '3.5',
+    );
+    await t.enterText(
+      find.widgetWithText(TextField, 'Weight per item (grams)'),
+      '42',
+    );
+    await t.enterText(
+      find.widgetWithText(TextField, 'Discount on the whole job'),
+      '18',
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('2 items at ₹250.00 each'), findsOneWidget);
+    await t.tap(find.text('Save draft'));
+    await t.pumpAndSettle();
+    expect(find.text('Draft bill'), findsOneWidget);
+    expect(
+      find.textContaining('3D printing: 3.5 h print time'),
+      findsOneWidget,
+    );
+    expect(find.text('₹500.00'), findsWidgets);
+  });
+
+  testWidgets('project guidance is billed as a single amount, no quantity', (
+    t,
+  ) async {
+    await _open(t, Role.lead, '/billing/new');
+    await t.tap(find.byType(DropdownButtonFormField<ServiceKind>));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Project guidance').last);
+    await t.pumpAndSettle();
+    expect(find.text('Quantity'), findsNothing);
     await t.enterText(
       find.widgetWithText(TextField, 'Name or institution').first,
       'Ravi Kumar',
     );
     await t.enterText(
       find.widgetWithText(TextField, 'Item 1 description'),
-      'Laser engraved plaque',
+      'Robotics project guidance, one month',
+    );
+    await t.enterText(find.widgetWithText(TextField, 'Amount'), '1500');
+    await t.pumpAndSettle();
+    expect(find.text('₹1,500.00'), findsWidgets);
+    await t.tap(find.text('Save draft'));
+    await t.pumpAndSettle();
+    expect(find.text('Robotics project guidance, one month'), findsOneWidget);
+    expect(find.textContaining('×'), findsNothing);
+  });
+
+  testWidgets('a counted item can still have a quantity', (t) async {
+    await _open(t, Role.lead, '/billing/new');
+    await t.tap(find.byType(DropdownButtonFormField<ServiceKind>));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Components').last);
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.widgetWithText(TextField, 'Name or institution').first,
+      'Ravi Kumar',
+    );
+    await t.enterText(
+      find.widgetWithText(TextField, 'Item 1 description'),
+      'Servo motor',
     );
     await t.enterText(find.widgetWithText(TextField, 'Quantity'), '2');
     await t.enterText(find.widgetWithText(TextField, 'Rate'), '150.50');
     await t.pumpAndSettle();
     expect(find.text('₹301.00'), findsWidgets);
-    await t.tap(find.text('Save draft'));
-    await t.pumpAndSettle();
-    expect(find.text('Draft bill'), findsOneWidget);
-    expect(find.text('Ravi Kumar'), findsWidgets);
-    expect(find.text('Laser engraved plaque'), findsOneWidget);
   });
 
   testWidgets('saving without a name asks for one', (t) async {

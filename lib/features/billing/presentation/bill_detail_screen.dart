@@ -276,15 +276,16 @@ class _LineRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(line.description, style: theme.textTheme.bodyLarge),
-              const SizedBox(height: 2),
-              Text(
-                '$qty ${line.unit} × ${Money.formatRupees(line.ratePaise)}',
-                style: tabular(
-                  theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              if (!line.fixedAmount) const SizedBox(height: 2),
+              if (!line.fixedAmount)
+                Text(
+                  '$qty ${line.unit} × ${Money.formatRupees(line.ratePaise)}',
+                  style: tabular(
+                    theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

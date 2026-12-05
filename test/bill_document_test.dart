@@ -39,6 +39,10 @@ Bill _bill(int lines) => Bill(
       unit: 'hour',
       ratePaise: 5000,
     ),
+    const BillLine.fixed(
+      description: 'Robotics project guidance, one month',
+      amountPaise: 150000,
+    ),
     for (var i = 0; i < lines; i++)
       BillLine(
         description: 'Extra item ${i + 1}',

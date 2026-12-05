@@ -200,9 +200,20 @@ Future<Uint8List> renderBillPdf(
           children: [
             cell('${i + 1}', align: center),
             cell(bill.lines[i].description),
-            cell(_qty(bill.lines[i].quantity), align: right),
-            cell(bill.lines[i].unit, align: center),
-            cell(Money.format(bill.lines[i].ratePaise), align: right),
+            cell(
+              bill.lines[i].fixedAmount ? '—' : _qty(bill.lines[i].quantity),
+              align: right,
+            ),
+            cell(
+              bill.lines[i].fixedAmount ? '—' : bill.lines[i].unit,
+              align: center,
+            ),
+            cell(
+              bill.lines[i].fixedAmount
+                  ? '—'
+                  : Money.format(bill.lines[i].ratePaise),
+              align: right,
+            ),
             cell(Money.format(bill.lines[i].amountPaise), align: right),
           ],
         ),
