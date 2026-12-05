@@ -249,3 +249,15 @@ test("bills: an issued bill is locked; only admin marks paid or archived", async
   await assertSucceeds(boss.doc("bills/b1").update({ localArchived: true, driveStatus: "done", driveFileId: "f1" }));
   await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({ localArchived: true }));
 });
+
+test("billing settings: admin only, shape checked", async () => {
+  const settings = {
+    signatoryName: "A", signatoryDesignation: "Trustee",
+    bankDetails: "Acct", upiId: "a@upi", signature: null, seal: null, upiQr: null,
+  };
+  await assertSucceeds(as("boss", "boss@x.in").doc("settings/billing").set(settings));
+  await assertSucceeds(as("boss", "boss@x.in").doc("settings/billing").get());
+  await assertFails(as("boss", "boss@x.in").doc("settings/billing").set({ ...settings, extra: 1 }));
+  await assertFails(as("lead1", "lead1@x.in").doc("settings/billing").get());
+  await assertFails(as("lead1", "lead1@x.in").doc("settings/billing").set(settings));
+});

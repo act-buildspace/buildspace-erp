@@ -192,6 +192,33 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Trust details and signature images printed on bills. Admin only: the
+    // PDF is made on the admin's device when a bill is issued.
+    match /settings/billing {
+      allow read: if isAdmin();
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(
+             ['signatoryName', 'signatoryDesignation', 'bankDetails', 'upiId',
+              'signature', 'seal', 'upiQr'])
+        && request.resource.data.signatoryName is string
+        && request.resource.data.signatoryName.size() <= 120
+        && request.resource.data.signatoryDesignation is string
+        && request.resource.data.signatoryDesignation.size() <= 120
+        && request.resource.data.bankDetails is string
+        && request.resource.data.bankDetails.size() <= 1000
+        && request.resource.data.upiId is string
+        && request.resource.data.upiId.size() <= 120
+        && (request.resource.data.signature == null
+            || (request.resource.data.signature is string
+                && request.resource.data.signature.size() <= 300000))
+        && (request.resource.data.seal == null
+            || (request.resource.data.seal is string
+                && request.resource.data.seal.size() <= 300000))
+        && (request.resource.data.upiQr == null
+            || (request.resource.data.upiQr is string
+                && request.resource.data.upiQr.size() <= 300000));
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
