@@ -43,6 +43,10 @@ dependencies:
   intl: ^0.20.2
   crypto: ^3.0.6
   shared_preferences: ^2.5.3
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  path_provider: ^2.1.6
+  file_picker: ^13.4.1
 
 dev_dependencies:
   flutter_test:
@@ -69,6 +73,8 @@ flutter:
 
   assets:
     - assets/brand/
+    - assets/billing/
+    - assets/fonts/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

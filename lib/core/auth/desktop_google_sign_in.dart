@@ -9,9 +9,32 @@ import 'auth_repository.dart';
 
 /// Tokens from a finished desktop Google sign-in.
 class GoogleTokens {
-  const GoogleTokens({required this.idToken, this.accessToken});
+  const GoogleTokens({
+    required this.idToken,
+    this.accessToken,
+    this.expiresIn,
+    this.refreshToken,
+  });
   final String idToken;
   final String? accessToken;
+
+  /// Only present when the sign-in asked for offline access.
+  final String? refreshToken;
+
+  /// The email in the id token. Google signed it and we received it directly
+  /// over TLS, so it is read here without checking the signature.
+  String? get email {
+    try {
+      final payload = idToken.split('.')[1];
+      final json = utf8.decode(base64Url.decode(base64Url.normalize(payload)));
+      return (jsonDecode(json) as Map)['email'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// How long [accessToken] stays valid.
+  final Duration? expiresIn;
 }
 
 /// PKCE pair for one sign-in attempt (RFC 7636, S256).
@@ -65,24 +88,38 @@ class DesktopGoogleSignIn {
   final Future<void> Function(Uri url) _openBrowser;
   final HttpClient Function() _httpClient;
 
+  static const signInScopes = 'openid email profile';
+
   static Uri authUrl({
     required String clientId,
     required String redirectUri,
     required String state,
     required String challenge,
+    String scopes = signInScopes,
+    String? loginHint,
+    bool offline = false,
   }) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
     'client_id': clientId,
     'redirect_uri': redirectUri,
     'response_type': 'code',
-    'scope': 'openid email profile',
+    'scope': scopes,
     'code_challenge': challenge,
     'code_challenge_method': 'S256',
     'state': state,
-    'prompt': 'select_account',
+    'prompt': offline ? 'select_account consent' : 'select_account',
+    if (offline) 'access_type': 'offline',
+    'login_hint': ?loginHint,
   });
 
   /// Returns tokens, or null if the person cancelled or closed the browser.
-  Future<GoogleTokens?> signIn() async {
+  ///
+  /// [scopes] is the space-separated list to ask for; it must include
+  /// `openid` so Google returns an id token.
+  Future<GoogleTokens?> signIn({
+    String scopes = signInScopes,
+    String? loginHint,
+    bool offline = false,
+  }) async {
     if (clientId.isEmpty || clientSecret.isEmpty) {
       throw const AuthFailure(
         'Windows sign-in is not configured. Build with the '
@@ -100,6 +137,9 @@ class DesktopGoogleSignIn {
           redirectUri: redirect,
           state: state,
           challenge: pkce.challenge,
+          scopes: scopes,
+          loginHint: loginHint,
+          offline: offline,
         ),
       );
       final code = await _waitForCode(server, state);
@@ -178,6 +218,10 @@ class DesktopGoogleSignIn {
       return GoogleTokens(
         idToken: idToken,
         accessToken: json['access_token'] as String?,
+        refreshToken: json['refresh_token'] as String?,
+        expiresIn: json['expires_in'] is num
+            ? Duration(seconds: (json['expires_in'] as num).toInt())
+            : null,
       );
     } on SocketException {
       throw const AuthFailure('No internet connection. Try again.');

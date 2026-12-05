@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../billing/application/billing_providers.dart';
+
 /// The counts shown on Home. A null count means its module is not live yet,
 /// so the card shows a dash rather than an invented zero.
 enum HomeStat {
@@ -31,8 +33,11 @@ enum HomeStat {
   final String path;
 }
 
-/// Each module overrides or extends this as it lands (inventory gives
-/// lowStock, requests gives requests, and so on).
+/// Each module adds its count as it lands (inventory gives lowStock, requests
+/// gives requests, and so on).
 final homeStatsProvider = Provider<Map<HomeStat, int?>>(
-  (ref) => {for (final s in HomeStat.values) s: null},
+  (ref) => {
+    for (final s in HomeStat.values) s: null,
+    HomeStat.unpaidBills: ref.watch(unpaidBillCountProvider),
+  },
 );

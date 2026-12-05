@@ -1,72 +1,145 @@
+<p align="center">
+  <img src="assets/brand/buildspace_logo.png" alt="BuildSpace Robotics Center" height="96">
+</p>
+
 # BuildSpace ERP
 
-Club ERP and billing for BuildSpace Robotics Center (Akanksha Charitable Trust).
-Flutter app for Android, iOS, Windows and macOS, backed by Firebase.
+Inventory, projects, component requests, reports and billing for the
+BuildSpace Robotics Center, run by Akanksha Charitable Trust.
 
-Status: **Phase 0 (foundation)**. Theme, responsive shell, role-based routing,
-Google login on mobile, and the security-rules and Cloud Functions scaffold are
-in. Inventory, projects, requests, billing and reports come in later phases.
+One app for 20 to 50 club members on **Android** and **Windows**, built with
+Flutter and Firebase, designed to run on the free Firebase Spark plan.
 
-## Run the app
+## Status
 
-```powershell
-flutter pub get
-flutter run -d windows
-```
+| Area | State |
+|---|---|
+| Sign-in (Google, Android and Windows), approval gate, roles | Done |
+| Responsive shell, command palette, keyboard shortcuts, notifications | Done |
+| People and access management (admin) | Done |
+| Role-based Home | Done, stat cards fill in as modules land |
+| **Billing** | In progress |
+| Inventory and stock ledger | Planned |
+| Projects (Kanban) | Planned |
+| Component requests | Planned |
+| Reports | Planned |
 
-Without a Firebase project the app opens on the login screen with a setup
-notice. Sign-in works once Firebase is connected (below).
-
-## Firebase setup (one time)
-
-1. Create a Firebase project and upgrade it to the **Blaze** plan (Cloud
-   Functions need it).
-2. Enable **Authentication, Google** as a provider. Add the Android SHA-1 and
-   iOS bundle ID when you build for those platforms.
-3. Create a **Firestore** database and a **Storage** bucket.
-4. Install the tools, then link the app:
-   ```powershell
-   npm install -g firebase-tools
-   dart pub global activate flutterfire_cli
-   firebase login
-   flutterfire configure
-   ```
-   `flutterfire configure` replaces `lib/firebase_options.dart`.
-5. Copy `functions/.env.example` to `functions/.env`. The email in it becomes
-   the first Admin on first sign-in. Everyone else starts as pending.
-6. Deploy the backend:
-   ```powershell
-   npm --prefix functions install
-   firebase deploy --only firestore,storage,functions
-   ```
+Read [PRODUCT.md](PRODUCT.md) for what the app is for and
+[DESIGN.md](DESIGN.md) for how it should look and feel.
 
 ## Roles
 
-| Role | Access |
+| Role | Can do |
 |---|---|
-| Admin | Everything, including approving users |
-| Project lead | Projects, billing, approvals for their projects |
-| Member | Assigned projects, requests, read-only inventory |
-| Pending | Waiting screen only |
+| Admin | Everything, including approving people, issuing bills and marking them paid |
+| Project lead | Projects, approving requests, drafting bills |
+| Member | Browse inventory, raise requests, work on assigned projects, write reports |
+| Pending | Sees a waiting screen until an admin approves them |
 
-Roles are a Firebase Auth custom claim set by Cloud Functions. Clients cannot
-write them. Routes are also guarded in the app, but the security rules are the
-real gate.
+Who may do what is defined in one place, `lib/core/access/access.dart`, and
+mirrored in `access-matrix.json`, which the security rules tests also read.
+
+## Tech
+
+- Flutter 3.44 and Dart 3.12, Riverpod for state, go_router for navigation
+- Firebase Authentication (Google) and Cloud Firestore, region `asia-south1`
+- No Cloud Functions, Storage or push messaging. Firestore security rules are
+  the real gate; the app writes with transactions and batches.
+- Files go to Google Drive. Bill PDFs are archived locally and on Drive.
+
+```
+lib/
+  app/         theme, router, responsive shell, navigation
+  core/        access rules, authentication
+  features/    <feature>/{domain,data,application,presentation}
+  shared/      widgets used by more than one feature
+rules-tests/   Firestore security rules tests (Node, emulator)
+```
+
+## Getting started
+
+**Prerequisites:** Flutter 3.44 or newer, and for Android builds JDK 21. The
+rules tests need Node.js, the Firebase CLI and Java 21.
+
+```powershell
+flutter pub get
+```
+
+### Configure sign-in
+
+The app is wired to the project's Firebase configuration in
+`lib/firebase_options.dart`. Windows sign-in uses a Google **Desktop** OAuth
+client. Copy the example file and fill in your own values:
+
+```powershell
+Copy-Item dart_defines.example.json dart_defines.local.json
+```
+
+`dart_defines.local.json` is gitignored. Never commit it.
+
+### Google Drive copy of bills
+
+Every issued bill is also uploaded to the Drive of the trust account
+`actbuildspace@gmail.com`, whoever issues it, as
+`Bills/<year>/<month>/<BillNo>_<Name>.pdf`. The app only uses the `drive.file`
+scope, so it can see only files it created.
+
+One-time Google Cloud setup (project number `225189646759`):
+
+1. **APIs & Services, Library**: enable **Google Drive API**.
+2. **OAuth consent screen, Data access**: add the scope
+   `.../auth/drive.file` (non-sensitive). While the app is in Testing, add
+   `actbuildspace@gmail.com` as a **test user**. In Testing mode Google expires
+   refresh tokens after 7 days, so **publish the app** (In production) to keep
+   the connection.
+3. Uses the Desktop OAuth client already in `dart_defines.local.json`. Build
+   **Android with the same defines** (`--dart-define-from-file`), because the
+   app refreshes the Drive token with that client on every platform.
+
+One-time connection: on Windows, an admin opens **Billing, Bill settings,
+Google Drive**, chooses **Connect actbuildspace@gmail.com** and signs in with
+that account. The refresh token is saved in Firestore at `settings/drive`
+(admin read and write only). After that, any admin on Android or Windows
+uploads to that Drive with no sign-in.
+
+### Run
+
+Android (phone connected or emulator running):
+
+```powershell
+flutter run -d <device-id>
+```
+
+Windows:
+
+```powershell
+flutter run -d windows --dart-define-from-file=dart_defines.local.json
+```
+
+The first sign-in from an address listed as a bootstrap admin in
+`firestore.rules` becomes an admin. Everyone else starts as pending until an
+admin approves them under **Admin**.
 
 ## Checks
 
 ```powershell
 flutter analyze
 flutter test
-npm --prefix rules-tests install
-npm --prefix rules-tests test   # needs Firebase CLI and Java
 ```
 
-## Known gaps in Phase 0
+Security rules tests (start the emulator and run the suite):
 
-- Desktop (Windows and macOS) Google sign-in is not built. The
-  `google_sign_in` plugin does not support them, so it needs a browser
-  loopback flow.
-- The Inter font is not bundled yet. The platform default font is used.
-- The admin approval screen is not built. Until it is, approve users by
-  calling the `setUserRole` function.
+```powershell
+cd rules-tests
+npm install
+npm test
+```
+
+## Contributing
+
+Branch from `master`, use Conventional Commits, and run the checks above
+before committing. Details are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+Internal software of Akanksha Charitable Trust. All rights reserved.

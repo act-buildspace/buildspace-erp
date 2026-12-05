@@ -67,7 +67,7 @@ void main() {
     await tester.pump();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.text('Coming in Phase 4'), findsOneWidget);
+    expect(find.text('New bill'), findsOneWidget);
   });
 
   testWidgets('theme defaults to light and cycles', (tester) async {
