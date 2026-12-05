@@ -10,7 +10,7 @@ import '../../../shared/widgets/page_scaffold.dart';
 import '../application/billing_documents.dart';
 import '../domain/bill_repository.dart';
 import '../domain/billing_settings.dart';
-import 'bill_widgets.dart';
+import 'widgets/bill_widgets.dart';
 
 const _maxImageBytes = 200 * 1024;
 

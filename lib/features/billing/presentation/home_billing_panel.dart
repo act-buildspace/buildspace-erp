@@ -6,7 +6,7 @@ import '../../dashboard/home_panels.dart';
 import '../application/billing_providers.dart';
 import '../domain/bill.dart';
 import '../domain/money.dart';
-import 'bill_widgets.dart';
+import 'widgets/bill_widgets.dart';
 
 /// Admin Home: what is still owed, and the oldest unpaid bills to chase.
 class HomeBillingPanel extends ConsumerWidget {

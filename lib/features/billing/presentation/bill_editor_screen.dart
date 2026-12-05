@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/feedback.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 import '../application/billing_providers.dart';
 import '../domain/bill.dart';
 import '../domain/bill_repository.dart';
-import 'bill_editor_fields.dart';
-import 'bill_item_editors.dart';
-import 'bill_widgets.dart';
+import 'editor/editor_fields.dart';
+import 'editor/item_editor.dart';
+import 'editor/party_form.dart';
+import 'widgets/bill_widgets.dart';
 
 /// Create or edit a draft bill. Anyone who may draft bills can use it; only an
 /// admin issues the result.
@@ -93,17 +95,14 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
       (_sameAsBillTo || _deliveredTo.isComplete) &&
       _items.every((i) => i.isComplete);
 
-  void _tell(String message) => ScaffoldMessenger.of(context)
-    ..clearSnackBars()
-    ..showSnackBar(SnackBar(content: Text(message)));
-
   Future<void> _save() async {
     final bill = _current();
     final fieldsOk = _fieldsComplete;
     final costOk = bill.subtotalPaise > 0;
     if (!fieldsOk || !costOk) {
       setState(() => _showErrors = true);
-      _tell(
+      showMessage(
+        context,
         fieldsOk
             ? 'Add at least one item that costs more than ₹0.'
             : 'Fill in the fields marked below to save.',
@@ -117,7 +116,7 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     } on BillFailure catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      _tell(e.message);
+      showMessage(context, e.message);
     }
   }
 

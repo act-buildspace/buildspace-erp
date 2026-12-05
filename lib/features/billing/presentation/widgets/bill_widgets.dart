@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../../app/theme/brand_colors.dart';
-import '../domain/amount_in_words.dart';
-import '../domain/bill.dart';
-import '../domain/money.dart';
+import '../../../../app/theme/brand_colors.dart';
+import '../../domain/amount_in_words.dart';
+import '../../domain/bill.dart';
+import '../../domain/money.dart';
 
 final _date = DateFormat('d MMM y');
 String formatDate(DateTime? d) => d == null ? '' : _date.format(d.toLocal());

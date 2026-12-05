@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../domain/bill.dart';
-import '../domain/contact_check.dart';
-import '../domain/money.dart';
-import '../domain/service_job.dart';
+import '../../../../shared/widgets/form_fields.dart';
+import '../../domain/bill.dart';
+import '../../domain/contact_check.dart';
+import '../../domain/money.dart';
+import '../../domain/service_job.dart';
 
 /// Services offered when adding an item. [ServiceKind.mixed] only describes a
 /// whole bill, so it is not one of them.
@@ -14,12 +15,6 @@ final itemKinds = [
 
 String plainNumber(double v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toString();
-
-bool isBlank(TextEditingController c) => c.text.trim().isEmpty;
-
-/// The error under a required field, shown once the person has tried to save.
-String? requiredError(TextEditingController c, bool show, String fix) =>
-    show && isBlank(c) ? fix : null;
 
 class LineFields {
   LineFields({

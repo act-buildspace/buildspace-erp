@@ -5,26 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/async_states.dart';
 import '../../../shared/widgets/page_scaffold.dart';
 import '../application/billing_providers.dart';
-import '../domain/bill.dart';
 import '../domain/money.dart';
-import 'bill_widgets.dart';
-
-enum _Filter {
-  all('All'),
-  drafts('Drafts'),
-  unpaid('Unpaid'),
-  paid('Paid');
-
-  const _Filter(this.label);
-  final String label;
-
-  bool matches(Bill b) => switch (this) {
-    _Filter.all => true,
-    _Filter.drafts => b.isDraft,
-    _Filter.unpaid => b.isUnpaid,
-    _Filter.paid => b.isIssued && b.isPaid,
-  };
-}
+import 'widgets/bill_filter.dart';
+import 'widgets/bill_row.dart';
 
 class BillingScreen extends ConsumerStatefulWidget {
   const BillingScreen({super.key});
@@ -34,13 +17,21 @@ class BillingScreen extends ConsumerStatefulWidget {
 }
 
 class _BillingScreenState extends ConsumerState<BillingScreen> {
-  var _filter = _Filter.unpaid;
+  var _filter = BillFilter.unpaid;
+
+  String _emptyMessage({required bool noBillsAtAll, required bool isAdmin}) {
+    if (!noBillsAtAll) return _filter.emptyMessage;
+    return isAdmin
+        ? 'No bills yet. Start a draft, then issue it when it is ready.'
+        : 'No bills yet. Draft one and an admin will issue it.';
+  }
 
   @override
   Widget build(BuildContext context) {
     final bills = ref.watch(billsProvider);
     final perms = ref.watch(billingPermissionsProvider);
     final unpaid = ref.watch(unpaidBillTotalProvider);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
 
     return PageScaffold(
       title: 'Billing',
@@ -49,7 +40,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           : 'Bills for services the club sells',
       actions: [
         if (perms.canIssue)
-          MediaQuery.sizeOf(context).width < 600
+          narrow
               ? IconButton.outlined(
                   tooltip: 'Bill settings',
                   onPressed: () => context.go('/billing/settings'),
@@ -67,17 +58,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         ),
       ],
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final f in _Filter.values)
-              ChoiceChip(
-                label: Text(f.label),
-                selected: _filter == f,
-                onSelected: (_) => setState(() => _filter = f),
-              ),
-          ],
+        BillFilterBar(
+          selected: _filter,
+          onSelected: (f) => setState(() => _filter = f),
         ),
         const SizedBox(height: 16),
         bills.when(
@@ -89,7 +72,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           data: (all) {
             final shown = all.where(_filter.matches).toList();
             if (shown.isEmpty) {
-              return EmptyNote(_emptyMessage(all.isEmpty, perms.canIssue));
+              return EmptyNote(
+                _emptyMessage(
+                  noBillsAtAll: all.isEmpty,
+                  isAdmin: perms.canIssue,
+                ),
+              );
             }
             return Card(
               clipBehavior: Clip.antiAlias,
@@ -97,7 +85,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 children: [
                   for (var i = 0; i < shown.length; i++) ...[
                     if (i > 0) const Divider(height: 1),
-                    _BillRow(bill: shown[i]),
+                    BillRow(bill: shown[i]),
                   ],
                 ],
               ),
@@ -105,78 +93,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           },
         ),
       ],
-    );
-  }
-
-  String _emptyMessage(bool noBillsAtAll, bool isAdmin) {
-    if (noBillsAtAll) {
-      return isAdmin
-          ? 'No bills yet. Start a draft, then issue it when it is ready.'
-          : 'No bills yet. Draft one and an admin will issue it.';
-    }
-    return switch (_filter) {
-      _Filter.drafts => 'No drafts waiting.',
-      _Filter.unpaid => 'Nothing unpaid.',
-      _Filter.paid => 'No paid bills yet.',
-      _Filter.all => 'No bills yet.',
-    };
-  }
-}
-
-class _BillRow extends StatelessWidget {
-  const _BillRow({required this.bill});
-  final Bill bill;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    final when = bill.isIssued ? bill.issuedAt : bill.createdAt;
-    final detail = [
-      if (bill.number != null) 'No. ${bill.number}',
-      if (when != null) formatDate(when),
-    ].join('  ·  ');
-    return InkWell(
-      onTap: () => context.go('/billing/${bill.id}'),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    bill.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  Money.formatRupees(bill.totalPaise),
-                  style: tabular(theme.textTheme.titleSmall),
-                ),
-                const SizedBox(height: 4),
-                BillStatusChip(bill),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
