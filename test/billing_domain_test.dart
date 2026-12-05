@@ -265,4 +265,17 @@ void mixedBillTests() {
     expect(copy.job?.items, 2);
     expect(copy.job?.grams, 42);
   });
+
+  test('a job description appears on the line and survives a round trip', () {
+    const job = ServiceJob(
+      kind: ServiceKind.printing3d,
+      hours: 2,
+      grams: 10,
+      title: 'Chassis bracket',
+    );
+    final line = job.toLine();
+    expect(line.description, startsWith('3D printing - Chassis bracket: 2 h'));
+    final back = ServiceJob.fromMap(ServiceKind.printing3d, job.toMap());
+    expect(back.title, 'Chassis bracket');
+  });
 }

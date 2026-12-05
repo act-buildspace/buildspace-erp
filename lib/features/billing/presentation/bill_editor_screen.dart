@@ -74,7 +74,8 @@ class _LineFields {
 /// Inputs for a 3D printing or laser engraving item.
 class _JobFields {
   _JobFields([ServiceJob? j])
-    : items = TextEditingController(text: '${j?.items ?? 1}'),
+    : title = TextEditingController(text: j?.title ?? ''),
+      items = TextEditingController(text: '${j?.items ?? 1}'),
       hours = TextEditingController(
         text: j != null && j.hours > 0 ? _plain(j.hours) : '',
       ),
@@ -103,6 +104,7 @@ class _JobFields {
             : Money.format(j!.rateAfterDiscountPaise!),
       );
 
+  final TextEditingController title;
   final TextEditingController items;
   final TextEditingController hours;
   final TextEditingController hourRate;
@@ -114,6 +116,7 @@ class _JobFields {
 
   ServiceJob toJob(ServiceKind kind) => ServiceJob(
     kind: kind,
+    title: title.text.trim(),
     items: int.tryParse(items.text.trim()) ?? 0,
     hours: double.tryParse(hours.text.trim()) ?? 0,
     hourRatePaise: Money.parsePaise(hourRate.text) ?? 0,
@@ -128,6 +131,7 @@ class _JobFields {
 
   void dispose() {
     for (final c in [
+      title,
       items,
       hours,
       hourRate,
@@ -578,6 +582,16 @@ class _JobEditor extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            TextField(
+              controller: f.title,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => onChanged(),
+              decoration: const InputDecoration(
+                labelText: 'Description (optional)',
+                helperText: 'What is being made, e.g. Chassis bracket.',
+              ),
+            ),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 12,
               runSpacing: 12,

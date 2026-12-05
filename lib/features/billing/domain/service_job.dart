@@ -18,6 +18,7 @@ class ServiceJob {
     this.itemCostPaise = 0,
     this.discountPaise = 0,
     this.rateAfterDiscountPaise,
+    this.title = '',
   });
 
   /// Rates the club charges today: Rs 50 an hour and Rs 2 a gram.
@@ -42,6 +43,9 @@ class ServiceJob {
 
   /// When set, this is the rate per item and the discount is ignored.
   final int? rateAfterDiscountPaise;
+
+  /// What the item is, e.g. "Chassis bracket". Optional.
+  final String title;
 
   bool get isPrinting => kind == ServiceKind.printing3d;
 
@@ -79,6 +83,7 @@ class ServiceJob {
     return BillLine(
       description: [
         kind.label,
+        if (title.isNotEmpty) ' - $title',
         if (parts.isNotEmpty) ': ${parts.join(', ')}',
         ' per item',
         if (discounted)
@@ -101,6 +106,7 @@ class ServiceJob {
     'itemCostPaise': itemCostPaise,
     'discountPaise': discountPaise,
     'rateAfterDiscountPaise': rateAfterDiscountPaise,
+    'title': title,
   };
 
   factory ServiceJob.fromMap(ServiceKind kind, Map<String, Object?> m) =>
@@ -116,6 +122,7 @@ class ServiceJob {
         itemCostPaise: ((m['itemCostPaise'] as num?) ?? 0).toInt(),
         discountPaise: ((m['discountPaise'] as num?) ?? 0).toInt(),
         rateAfterDiscountPaise: (m['rateAfterDiscountPaise'] as num?)?.toInt(),
+        title: (m['title'] as String?) ?? '',
       );
 
   static String _n(double v) =>

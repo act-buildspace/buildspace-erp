@@ -336,7 +336,7 @@ void main() {
   });
 
   testWidgets('an item can be removed from a mixed bill', (t) async {
-    await _open(t, Role.lead, '/billing/new');
+    await _open(t, Role.lead, '/billing/new', size: const Size(1400, 3200));
     await t.ensureVisible(find.text('Add item'));
     await t.tap(find.text('Add item'));
     await t.pumpAndSettle();
