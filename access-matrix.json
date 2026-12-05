@@ -1,0 +1,6 @@
+{
+  "pending": [],
+  "member": ["viewHome", "viewInventory", "viewProjects", "viewRequests", "viewReports", "createRequest", "writeReport"],
+  "lead": ["viewHome", "viewInventory", "viewProjects", "viewRequests", "viewReports", "createRequest", "writeReport", "viewBilling", "manageProject", "approveRequest", "draftBill"],
+  "admin": ["viewHome", "viewInventory", "viewProjects", "viewRequests", "viewReports", "createRequest", "writeReport", "viewBilling", "manageProject", "approveRequest", "draftBill", "viewAdmin", "manageUsers", "adjustStock", "issueBill", "markBillPaid"]
+}

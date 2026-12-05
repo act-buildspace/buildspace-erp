@@ -1,0 +1,81 @@
+rules_version = '2';
+
+// Spark plan: there are no Cloud Functions, so these rules are the only
+// server-side gate. Default deny. Every collection is opened explicitly.
+// Role and active flag live in users/{uid} and are read with get().
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasProfile() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return signedIn() && hasProfile()
+        && myProfile().role == 'admin' && myProfile().active == true;
+    }
+
+    // The first admins (club owner and developer). Verified Google addresses only.
+    function isBootstrapAdmin() {
+      return request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'shreekara090604@gmail.com', 'adithya1489181@gmail.com'];
+    }
+
+    // Profiles. A person creates their own, as pending (or admin when they
+    // are the bootstrap address). Only an admin changes role or active, and
+    // never their own. Nobody deletes a profile.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+             ['email', 'name', 'role', 'active', 'createdAt'])
+        && request.resource.data.keys().hasAll(
+             ['email', 'name', 'role', 'active', 'createdAt'])
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == request.auth.token.email.lower()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.active == true
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.role == 'pending'
+            || (request.resource.data.role == 'admin' && isBootstrapAdmin()));
+
+      allow update: if isAdmin()
+        && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['role', 'active'])
+        && request.resource.data.role in ['pending', 'member', 'lead', 'admin']
+        && request.resource.data.active is bool;
+
+      allow delete: if false;
+    }
+
+    // Audit trail. Admin reads. An admin may add an entry that names
+    // themselves and carries the server time. Nobody edits or deletes.
+    match /auditLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(
+             ['action', 'actorUid', 'targetUid', 'role', 'active', 'at'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
