@@ -12,10 +12,14 @@ class DriveFailure implements Exception {
 const driveAccountEmail = 'actbuildspace@gmail.com';
 
 String get wrongDriveAccountMessage =>
-    'Sign in with $driveAccountEmail to save bills to Google Drive.';
+    'Sign in with $driveAccountEmail to connect Google Drive.';
 
-/// Gives an OAuth access token for the `drive.file` scope, asking the admin
-/// to sign in or consent when that is needed. Throws [DriveFailure].
+const driveNotConnectedMessage =
+    'Google Drive is not connected. An admin can connect it in Bill settings '
+    'on Windows.';
+
+/// Gives an OAuth access token for the `drive.file` scope of the trust's
+/// Drive account. Throws [DriveFailure].
 abstract interface class DriveAuthorizer {
   Future<String> accessToken();
 }

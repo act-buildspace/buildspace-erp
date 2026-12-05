@@ -80,24 +80,27 @@ Copy-Item dart_defines.example.json dart_defines.local.json
 ### Google Drive copy of bills
 
 Every issued bill is also uploaded to the Drive of the trust account
-`actbuildspace@gmail.com` (whoever issues it) as
-`Bills/<year>/<month>/<BillNo>_<Name>.pdf`. The app only uses the
-`drive.file` scope, so it can see only files it created. In the Google Cloud
-project behind Firebase (project number `225189646759`):
+`actbuildspace@gmail.com`, whoever issues it, as
+`Bills/<year>/<month>/<BillNo>_<Name>.pdf`. The app only uses the `drive.file`
+scope, so it can see only files it created.
+
+One-time Google Cloud setup (project number `225189646759`):
 
 1. **APIs & Services, Library**: enable **Google Drive API**.
 2. **OAuth consent screen, Data access**: add the scope
-   `.../auth/drive.file` (non-sensitive, so no Google verification needed).
-   Add `actbuildspace@gmail.com` (and the admins who sign in) as **test users**
-   while the app is in Testing, or publish it.
-3. **Android**: an OAuth client of type Android for
-   `org.akankshatrust.buildspace_erp` with the SHA-1 of each signing key you
-   install with (debug and release). `google-services.json` already lists one.
-4. **Windows**: the Desktop OAuth client already used for sign-in, in
-   `dart_defines.local.json`. No new values are needed.
+   `.../auth/drive.file` (non-sensitive). While the app is in Testing, add
+   `actbuildspace@gmail.com` as a **test user**. In Testing mode Google expires
+   refresh tokens after 7 days, so **publish the app** (In production) to keep
+   the connection.
+3. Uses the Desktop OAuth client already in `dart_defines.local.json`. Build
+   **Android with the same defines** (`--dart-define-from-file`), because the
+   app refreshes the Drive token with that client on every platform.
 
-Windows opens the browser to ask for Drive access when the first bill is
-issued in a session, then reuses the token for about an hour.
+One-time connection: on Windows, an admin opens **Billing, Bill settings,
+Google Drive**, chooses **Connect actbuildspace@gmail.com** and signs in with
+that account. The refresh token is saved in Firestore at `settings/drive`
+(admin read and write only). After that, any admin on Android or Windows
+uploads to that Drive with no sign-in.
 
 ### Run
 

@@ -195,6 +195,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // The trust's Google Drive connection: who it is and the refresh token
+    // the admins' apps use to upload bill PDFs. Admin only. The token is
+    // limited to files this app created (drive.file scope).
+    match /settings/drive {
+      allow read: if isAdmin();
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['email', 'refreshToken'])
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 200
+        && request.resource.data.refreshToken is string
+        && request.resource.data.refreshToken.size() <= 2000;
+    }
+
     // Trust details and signature images printed on bills. Admin only: the
     // PDF is made on the admin's device when a bill is issued.
     match /settings/billing {

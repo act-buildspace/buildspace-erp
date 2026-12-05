@@ -254,6 +254,18 @@ test("bills: an issued bill is locked; only admin marks paid or archived", async
   await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({ localArchived: true }));
 });
 
+test("drive connection: admin only, shape checked", async () => {
+  const conn = { email: "trust@x.in", refreshToken: "r" };
+  const boss = as("boss", "boss@x.in");
+  await assertSucceeds(boss.doc("settings/drive").set(conn));
+  await assertSucceeds(boss.doc("settings/drive").get());
+  await assertFails(boss.doc("settings/drive").set({ ...conn, extra: 1 }));
+  await assertFails(boss.doc("settings/drive").set({ ...conn, refreshToken: 5 }));
+  const lead = as("lead1", "lead1@x.in");
+  await assertFails(lead.doc("settings/drive").get());
+  await assertFails(lead.doc("settings/drive").set(conn));
+});
+
 test("billing settings: admin only, shape checked", async () => {
   const settings = {
     signatoryName: "A", signatoryDesignation: "Trustee",

@@ -11,6 +11,7 @@ import '../application/billing_documents.dart';
 import '../domain/bill_repository.dart';
 import '../domain/billing_settings.dart';
 import 'widgets/bill_widgets.dart';
+import 'widgets/drive_connection_card.dart';
 
 const _maxImageBytes = 200 * 1024;
 
@@ -40,6 +41,8 @@ class BillingSettingsScreen extends ConsumerWidget {
           ),
           data: (s) => _SettingsForm(initial: s),
         ),
+        const SizedBox(height: 16),
+        const DriveConnectionCard(),
       ],
     );
   }

@@ -9,9 +9,17 @@ import 'auth_repository.dart';
 
 /// Tokens from a finished desktop Google sign-in.
 class GoogleTokens {
-  const GoogleTokens({required this.idToken, this.accessToken, this.expiresIn});
+  const GoogleTokens({
+    required this.idToken,
+    this.accessToken,
+    this.expiresIn,
+    this.refreshToken,
+  });
   final String idToken;
   final String? accessToken;
+
+  /// Only present when the sign-in asked for offline access.
+  final String? refreshToken;
 
   /// The email in the id token. Google signed it and we received it directly
   /// over TLS, so it is read here without checking the signature.
@@ -89,6 +97,7 @@ class DesktopGoogleSignIn {
     required String challenge,
     String scopes = signInScopes,
     String? loginHint,
+    bool offline = false,
   }) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
     'client_id': clientId,
     'redirect_uri': redirectUri,
@@ -97,7 +106,8 @@ class DesktopGoogleSignIn {
     'code_challenge': challenge,
     'code_challenge_method': 'S256',
     'state': state,
-    'prompt': 'select_account',
+    'prompt': offline ? 'select_account consent' : 'select_account',
+    if (offline) 'access_type': 'offline',
     'login_hint': ?loginHint,
   });
 
@@ -108,6 +118,7 @@ class DesktopGoogleSignIn {
   Future<GoogleTokens?> signIn({
     String scopes = signInScopes,
     String? loginHint,
+    bool offline = false,
   }) async {
     if (clientId.isEmpty || clientSecret.isEmpty) {
       throw const AuthFailure(
@@ -128,6 +139,7 @@ class DesktopGoogleSignIn {
           challenge: pkce.challenge,
           scopes: scopes,
           loginHint: loginHint,
+          offline: offline,
         ),
       );
       final code = await _waitForCode(server, state);
@@ -206,6 +218,7 @@ class DesktopGoogleSignIn {
       return GoogleTokens(
         idToken: idToken,
         accessToken: json['access_token'] as String?,
+        refreshToken: json['refresh_token'] as String?,
         expiresIn: json['expires_in'] is num
             ? Duration(seconds: (json['expires_in'] as num).toInt())
             : null,

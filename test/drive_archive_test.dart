@@ -2,16 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:buildspace_erp/core/auth/desktop_google_sign_in.dart';
 import 'package:buildspace_erp/features/billing/application/billing_documents.dart';
+import 'package:buildspace_erp/core/auth/desktop_google_sign_in.dart';
 import 'package:buildspace_erp/features/billing/application/billing_providers.dart';
-import 'package:buildspace_erp/features/billing/data/drive/desktop_drive_authorizer.dart';
+import 'package:buildspace_erp/features/billing/application/drive_providers.dart';
 import 'package:buildspace_erp/features/billing/data/drive/drive_bill_archive.dart';
+import 'package:buildspace_erp/features/billing/data/drive/fake_drive_connection_store.dart';
+import 'package:buildspace_erp/features/billing/data/drive/stored_token_authorizer.dart';
 import 'package:buildspace_erp/features/billing/data/drive/fake_drive_bill_archive.dart';
 import 'package:buildspace_erp/features/billing/data/drive/google_drive_client.dart';
 import 'package:buildspace_erp/features/billing/data/fake_bill_repository.dart';
 import 'package:buildspace_erp/features/billing/domain/bill.dart';
 import 'package:buildspace_erp/features/billing/domain/drive_client.dart';
+import 'package:buildspace_erp/features/billing/domain/drive_connection.dart';
 import 'package:buildspace_erp/features/billing/domain/drive_status.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,11 +182,82 @@ void main() {
     expect(const GoogleTokens(idToken: 'garbage').email, isNull);
   });
 
-  test('desktop authorizer without client config fails readably', () {
-    final auth = DesktopDriveAuthorizer(
-      DesktopGoogleSignIn(clientId: '', clientSecret: ''),
+  group('StoredTokenAuthorizer', () {
+    late HttpServer server;
+    var tokenCalls = 0;
+    late String reply;
+
+    setUp(() async {
+      tokenCalls = 0;
+      reply = jsonEncode({'access_token': 'at', 'expires_in': 3600});
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) async {
+        await req.drain<void>();
+        tokenCalls++;
+        req.response
+          ..headers.contentType = ContentType.json
+          ..statusCode = reply.contains('invalid_grant') ? 400 : 200
+          ..write(reply);
+        await req.response.close();
+      });
+    });
+    tearDown(() => server.close(force: true));
+
+    StoredTokenAuthorizer auth(
+      DriveConnectionStore store, {
+      String id = 'id',
+    }) => StoredTokenAuthorizer(
+      store,
+      clientId: id,
+      clientSecret: 'secret',
+      tokenUrl: Uri.parse('http://127.0.0.1:${server.port}/token'),
     );
-    expect(auth.accessToken(), throwsA(isA<DriveFailure>()));
+
+    final connected = DriveConnection(
+      email: driveAccountEmail,
+      refreshToken: 'rt',
+    );
+
+    test('exchanges the stored refresh token and reuses the result', () async {
+      final a = auth(FakeDriveConnectionStore(connected));
+      expect(await a.accessToken(), 'at');
+      expect(await a.accessToken(), 'at');
+      expect(tokenCalls, 1);
+    });
+
+    test('says so when Drive is not connected', () {
+      expect(
+        auth(FakeDriveConnectionStore()).accessToken(),
+        throwsA(
+          isA<DriveFailure>().having(
+            (e) => e.message,
+            'message',
+            driveNotConnectedMessage,
+          ),
+        ),
+      );
+    });
+
+    test('explains a revoked connection', () {
+      reply = jsonEncode({'error': 'invalid_grant'});
+      expect(
+        auth(FakeDriveConnectionStore(connected)).accessToken(),
+        throwsA(
+          isA<DriveFailure>().having(
+            (e) => e.message,
+            'message',
+            contains('expired'),
+          ),
+        ),
+      );
+    });
+
+    test('a build without client settings fails readably', () {
+      expect(
+        auth(FakeDriveConnectionStore(connected), id: '').accessToken(),
+        throwsA(isA<DriveFailure>()),
+      );
+    });
   });
 
   group('BillDocuments', () {

@@ -1,16 +1,11 @@
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../../core/auth/desktop_google_sign_in.dart';
 import '../data/bill_document.dart';
-import '../data/drive/desktop_drive_authorizer.dart';
-import '../data/drive/drive_bill_archive.dart';
-import '../data/drive/google_drive_client.dart';
-import '../data/drive/mobile_drive_authorizer.dart';
 import '../data/local_folder_archive.dart';
 import '../domain/bill.dart';
 import '../domain/bill_archive.dart';
@@ -20,6 +15,7 @@ import '../domain/billing_settings_repository.dart';
 import '../domain/drive_client.dart';
 import '../domain/drive_status.dart';
 import 'billing_providers.dart';
+import 'drive_providers.dart';
 
 /// Overridden in `main.dart` with the Firebase adapter once Firebase is ready.
 final billingSettingsRepositoryProvider = Provider<BillingSettingsRepository>(
@@ -59,23 +55,6 @@ Future<Directory> _documentsFolder() => getApplicationDocumentsDirectory();
 final billArchiveProvider = Provider<BillArchive>(
   (ref) => LocalFolderArchive(_documentsFolder),
 );
-
-/// The Drive copy goes to the admin's own Drive. Android uses Google Play
-/// services; Windows uses the browser sign-in. Tests override this.
-final driveArchiveProvider = Provider<BillArchive>((ref) {
-  final mobile =
-      defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS;
-  final DriveAuthorizer authorizer = mobile
-      ? MobileDriveAuthorizer()
-      : DesktopDriveAuthorizer(
-          DesktopGoogleSignIn(
-            clientId: DesktopGoogleSignIn.configuredClientId,
-            clientSecret: DesktopGoogleSignIn.configuredClientSecret,
-          ),
-        );
-  return DriveBillArchive(GoogleDriveClient(authorizer));
-});
 
 /// Loads the fonts and images the bill template needs. Tests override this.
 final billPdfAssetsProvider = Provider<Future<BillPdfAssets>>(
