@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../domain/drive_client.dart';
 import '../../domain/drive_connection.dart';
 
 /// `settings/drive`. The rules let only admins read or write it.
@@ -26,6 +27,14 @@ class FirebaseDriveConnectionStore implements DriveConnectionStore {
   Future<DriveConnection?> read() async => _from(await _doc.get());
 
   @override
-  Future<void> save(DriveConnection c) =>
-      _doc.set({'email': c.email, 'refreshToken': c.refreshToken});
+  Future<void> save(DriveConnection c) async {
+    try {
+      await _doc.set({'email': c.email, 'refreshToken': c.refreshToken});
+    } on FirebaseException catch (e) {
+      throw DriveFailure(
+        'Could not save the Google Drive connection (${e.code}). '
+        'Check that the latest Firestore rules are deployed.',
+      );
+    }
+  }
 }
