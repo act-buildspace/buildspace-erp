@@ -1,3 +1,4 @@
+import 'drive_status.dart';
 import 'service_job.dart';
 
 enum BillStatus {
@@ -179,9 +180,13 @@ class Bill {
   bool get isIssued => status == BillStatus.issued;
   bool get isUnpaid => isIssued && !isPaid;
 
-  /// The local PDF copy is missing. The Drive copy is tracked by
-  /// [driveStatus] once Drive archiving is connected.
+  /// The local PDF copy is missing.
   bool get archivePending => isIssued && !localArchived;
+
+  DriveStatus get drive => DriveStatus.parse(driveStatus);
+
+  /// The Drive copy is missing or failed.
+  bool get drivePending => isIssued && drive != DriveStatus.uploaded;
 
   int get subtotalPaise => lines.fold(0, (sum, l) => sum + l.amountPaise);
 

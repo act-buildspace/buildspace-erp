@@ -34,11 +34,18 @@ class _FakeDocs extends BillDocuments {
   @override
   Future<Uint8List> render(Bill bill) async => Uint8List(4);
   @override
-  Future<ArchiveResult> archive(Bill bill) async {
+  Future<ArchiveOutcome> archive(Bill bill) async {
     await _ref
         .read(billRepositoryProvider)
-        .markArchived(bill.id, localArchived: true);
-    return const ArchiveResult(path: 'Documents/bills/2026/09/x.pdf');
+        .markArchived(
+          bill.id,
+          localArchived: true,
+          driveStatus: 'uploaded',
+          driveFileId: 'f1',
+        );
+    return const ArchiveOutcome(
+      local: ArchiveResult(path: 'Documents/bills/2026/09/x.pdf'),
+    );
   }
 }
 

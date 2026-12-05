@@ -8,6 +8,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'app_user.dart';
 import 'auth_repository.dart';
 import 'desktop_google_sign_in.dart';
+import 'google_sign_in_gate.dart';
 
 /// Firebase-backed auth. The role comes from `users/{uid}`, which clients can
 /// only change through firestore.rules (admin only). Security rules, not this
@@ -19,7 +20,6 @@ class FirebaseAuthRepository implements AuthRepository {
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _db;
-  bool _googleReady = false;
 
   static bool get _isMobile =>
       !kIsWeb &&
@@ -80,10 +80,7 @@ class FirebaseAuthRepository implements AuthRepository {
   Future<void> signInWithGoogle() async {
     if (!_isMobile) return _signInDesktop();
     try {
-      if (!_googleReady) {
-        await GoogleSignIn.instance.initialize();
-        _googleReady = true;
-      }
+      await GoogleSignInGate.ensureInitialized();
       final account = await GoogleSignIn.instance.authenticate();
       final idToken = account.authentication.idToken;
       if (idToken == null) {
@@ -122,7 +119,8 @@ class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {
-    if (_isMobile && _googleReady) {
+    if (_isMobile) {
+      await GoogleSignInGate.ensureInitialized();
       await GoogleSignIn.instance.signOut();
     }
     await _auth.signOut();

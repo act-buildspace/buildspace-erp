@@ -39,10 +39,13 @@ class BillDetailScreen extends ConsumerWidget {
       final issued = await ref.read(billRepositoryProvider).issue(bill.id);
       try {
         final saved = await ref.read(billDocumentsProvider).archive(issued);
-        return 'Issued as bill ${issued.number}. PDF saved to ${saved.path}';
+        final retry = saved.complete
+            ? ''
+            : ' Use the PDF copy card to try again.';
+        return 'Issued as bill ${issued.number}. ${saved.summary}$retry';
       } catch (e) {
         return 'Issued as bill ${issued.number}. '
-            '${archiveFailureMessage(e)} Use Save PDF copy to try again.';
+            '${archiveFailureMessage(e)} Use the PDF copy card to try again.';
       }
     });
   }

@@ -9,9 +9,12 @@ import 'auth_repository.dart';
 
 /// Tokens from a finished desktop Google sign-in.
 class GoogleTokens {
-  const GoogleTokens({required this.idToken, this.accessToken});
+  const GoogleTokens({required this.idToken, this.accessToken, this.expiresIn});
   final String idToken;
   final String? accessToken;
+
+  /// How long [accessToken] stays valid.
+  final Duration? expiresIn;
 }
 
 /// PKCE pair for one sign-in attempt (RFC 7636, S256).
@@ -65,16 +68,19 @@ class DesktopGoogleSignIn {
   final Future<void> Function(Uri url) _openBrowser;
   final HttpClient Function() _httpClient;
 
+  static const signInScopes = 'openid email profile';
+
   static Uri authUrl({
     required String clientId,
     required String redirectUri,
     required String state,
     required String challenge,
+    String scopes = signInScopes,
   }) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
     'client_id': clientId,
     'redirect_uri': redirectUri,
     'response_type': 'code',
-    'scope': 'openid email profile',
+    'scope': scopes,
     'code_challenge': challenge,
     'code_challenge_method': 'S256',
     'state': state,
@@ -82,7 +88,10 @@ class DesktopGoogleSignIn {
   });
 
   /// Returns tokens, or null if the person cancelled or closed the browser.
-  Future<GoogleTokens?> signIn() async {
+  ///
+  /// [scopes] is the space-separated list to ask for; it must include
+  /// `openid` so Google returns an id token.
+  Future<GoogleTokens?> signIn({String scopes = signInScopes}) async {
     if (clientId.isEmpty || clientSecret.isEmpty) {
       throw const AuthFailure(
         'Windows sign-in is not configured. Build with the '
@@ -100,6 +109,7 @@ class DesktopGoogleSignIn {
           redirectUri: redirect,
           state: state,
           challenge: pkce.challenge,
+          scopes: scopes,
         ),
       );
       final code = await _waitForCode(server, state);
@@ -178,6 +188,9 @@ class DesktopGoogleSignIn {
       return GoogleTokens(
         idToken: idToken,
         accessToken: json['access_token'] as String?,
+        expiresIn: json['expires_in'] is num
+            ? Duration(seconds: (json['expires_in'] as num).toInt())
+            : null,
       );
     } on SocketException {
       throw const AuthFailure('No internet connection. Try again.');
