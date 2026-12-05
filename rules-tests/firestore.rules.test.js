@@ -246,7 +246,11 @@ test("bills: an issued bill is locked; only admin marks paid or archived", async
   await assertSucceeds(boss.doc("bills/b1").update({
     isPaid: true, paidAt: serverTimestamp(), paidBy: "boss" }));
   await assertSucceeds(boss.doc("bills/b1").update({ isPaid: false, paidAt: null, paidBy: null }));
-  await assertSucceeds(boss.doc("bills/b1").update({ localArchived: true, driveStatus: "done", driveFileId: "f1" }));
+  await assertSucceeds(boss.doc("bills/b1").update({ localArchived: true, driveStatus: "uploaded", driveFileId: "f1" }));
+  await assertSucceeds(boss.doc("bills/b1").update({ driveStatus: "failed" }));
+  await assertFails(boss.doc("bills/b1").update({ driveStatus: "done" }));
+  await assertFails(boss.doc("bills/b1").update({ driveFileId: 42 }));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({ driveStatus: "uploaded", driveFileId: "f1" }));
   await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({ localArchived: true }));
 });
 

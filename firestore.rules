@@ -173,7 +173,10 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['localArchived', 'driveFileId', 'driveStatus'])
         && request.resource.data.localArchived is bool
-        && request.resource.data.get('driveStatus', 'done') in ['pending', 'done'];
+        && request.resource.data.get('driveStatus', 'pending')
+             in ['pending', 'uploaded', 'failed']
+        && (!('driveFileId' in request.resource.data)
+            || request.resource.data.driveFileId is string);
 
       allow delete: if isBiller()
         && resource.data.status == 'draft'
