@@ -1,9 +1,24 @@
 /// Where an issued bill's PDF is saved, for both the local and Drive copies:
 /// `bills/<year>/<month>/<BillNo>_<Name>.pdf`.
 class BillArchivePath {
+  static const monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
   const BillArchivePath({required this.folders, required this.fileName});
 
-  /// `['bills', '2026', '09']`
+  /// `['bills', '2026', 'September']`
   final List<String> folders;
   final String fileName;
 
@@ -18,7 +33,7 @@ class BillArchivePath {
     required String number,
   }) {
     final year = issued.year.toString().padLeft(4, '0');
-    final month = issued.month.toString().padLeft(2, '0');
+    final month = monthNames[issued.month - 1];
     return BillArchivePath(
       folders: ['bills', year, month],
       fileName: fileNameFor(number: number, billedTo: billedTo),

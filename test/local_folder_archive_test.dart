@@ -31,7 +31,7 @@ void main() {
     );
     expect(
       _slashes(result.path),
-      endsWith('bills/2026/09/20260926001_Asha-Rao.pdf'),
+      endsWith('bills/2026/September/20260926001_Asha-Rao.pdf'),
     );
     expect(File(result.path).readAsBytesSync(), [1, 2, 3]);
   });

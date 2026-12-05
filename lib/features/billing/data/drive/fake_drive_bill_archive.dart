@@ -14,7 +14,7 @@ class FakeDriveBillArchive implements BillArchive {
   /// When set, every save throws it.
   DriveFailure? failure;
 
-  /// Uploaded files by path, for example `Bills/2026/09/20260926001_Asha.pdf`.
+  /// Uploaded files by path, for example `Bills/2026/September/20260926001_Asha.pdf`.
   final files = <String, Uint8List>{};
 
   @override

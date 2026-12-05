@@ -138,7 +138,7 @@ void main() {
         billedTo: 'Asha Rao',
         number: '20260926001',
       );
-      expect(p.relative, 'bills/2026/09/20260926001_Asha-Rao.pdf');
+      expect(p.relative, 'bills/2026/September/20260926001_Asha-Rao.pdf');
     });
 
     test('the same name on two bills gives two different files', () {

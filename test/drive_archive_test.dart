@@ -71,16 +71,20 @@ void main() {
       final result = await DriveBillArchive(
         drive,
       ).save(_issued(), Uint8List.fromList([1, 2]));
-      expect(result.path, 'Bills/2026/09/20260926001_Asha-Rao.pdf');
+      expect(result.path, 'Bills/2026/September/20260926001_Asha-Rao.pdf');
       expect(result.fileId, 'file-20260926001_Asha-Rao.pdf');
-      expect(drive.folders.keys, ['root/Bills', 'id-Bills/2026', 'id-2026/09']);
-      expect(drive.files['id-09/20260926001_Asha-Rao.pdf'], [1, 2]);
+      expect(drive.folders.keys, [
+        'root/Bills',
+        'id-Bills/2026',
+        'id-2026/September',
+      ]);
+      expect(drive.files['id-September/20260926001_Asha-Rao.pdf'], [1, 2]);
     });
 
     test('the fake twin mirrors the path and can fail', () async {
       final fake = FakeDriveBillArchive();
       final result = await fake.save(_issued(), Uint8List(1));
-      expect(result.path, 'Bills/2026/09/20260926001_Asha-Rao.pdf');
+      expect(result.path, 'Bills/2026/September/20260926001_Asha-Rao.pdf');
       expect(fake.files, contains(result.path));
       fake.failure = const DriveFailure('offline');
       expect(fake.save(_issued(), Uint8List(1)), throwsA(isA<DriveFailure>()));
@@ -289,7 +293,7 @@ void main() {
       expect(outcome.complete, isTrue);
       final saved = await current();
       expect(saved.drive, DriveStatus.uploaded);
-      expect(saved.driveFileId, startsWith('drive-Bills/2026/09/'));
+      expect(saved.driveFileId, startsWith('drive-Bills/2026/September/'));
       expect(saved.localArchived, isTrue);
     });
 

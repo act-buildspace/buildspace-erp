@@ -44,7 +44,7 @@ class _FakeDocs extends BillDocuments {
           driveFileId: 'f1',
         );
     return const ArchiveOutcome(
-      local: ArchiveResult(path: 'Documents/bills/2026/09/x.pdf'),
+      local: ArchiveResult(path: 'Documents/bills/2026/September/x.pdf'),
     );
   }
 }
