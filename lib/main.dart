@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/app.dart';
 import 'core/auth/firebase_auth_repository.dart';
 import 'core/auth/providers.dart';
+import 'features/billing/application/billing_providers.dart';
+import 'features/billing/data/firebase_bill_repository.dart';
 import 'features/users/application/users_providers.dart';
 import 'features/users/data/firebase_user_directory.dart';
 import 'firebase_options.dart';
@@ -35,6 +37,8 @@ Future<void> main() async {
           authRepositoryProvider.overrideWith(
             (ref) => FirebaseAuthRepository(),
           ),
+        if (firebaseReady)
+          billRepositoryProvider.overrideWith((ref) => FirebaseBillRepository()),
         if (firebaseReady)
           userDirectoryProvider.overrideWith((ref) => FirebaseUserDirectory()),
       ],
