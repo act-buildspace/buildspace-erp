@@ -11,6 +11,16 @@ import '../domain/money.dart';
 import '../domain/service_job.dart';
 import 'bill_widgets.dart';
 
+/// Services offered when adding an item. [ServiceKind.mixed] only describes a
+/// whole bill, so it is not one of them.
+final _itemKinds = [
+  for (final k in ServiceKind.values)
+    if (k != ServiceKind.mixed) k,
+];
+
+String _plain(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
 class _LineFields {
   _LineFields({
     String description = '',
@@ -25,9 +35,7 @@ class _LineFields {
 
   factory _LineFields.from(BillLine l) => _LineFields(
     description: l.description,
-    qty: l.quantity == l.quantity.roundToDouble()
-        ? l.quantity.toInt().toString()
-        : l.quantity.toString(),
+    qty: _plain(l.quantity),
     unit: l.unit,
     rate: Money.format(l.ratePaise),
     fixed: l.fixedAmount,
@@ -41,16 +49,18 @@ class _LineFields {
   /// One amount, no quantity or unit.
   bool fixed;
 
-  BillLine toLine() => fixed
+  BillLine toLine(ServiceKind kind) => fixed
       ? BillLine.fixed(
           description: description.text.trim(),
           amountPaise: Money.parsePaise(rate.text) ?? 0,
+          kind: kind,
         )
       : BillLine(
           description: description.text.trim(),
           quantity: double.tryParse(quantity.text.trim()) ?? 0,
           unit: unit.text.trim(),
           ratePaise: Money.parsePaise(rate.text) ?? 0,
+          kind: kind,
         );
 
   void dispose() {
@@ -58,6 +68,120 @@ class _LineFields {
     quantity.dispose();
     unit.dispose();
     rate.dispose();
+  }
+}
+
+/// Inputs for a 3D printing or laser engraving item.
+class _JobFields {
+  _JobFields([ServiceJob? j])
+    : items = TextEditingController(text: '${j?.items ?? 1}'),
+      hours = TextEditingController(
+        text: j != null && j.hours > 0 ? _plain(j.hours) : '',
+      ),
+      hourRate = TextEditingController(
+        text: Money.format(j?.hourRatePaise ?? ServiceJob.defaultHourRatePaise),
+      ),
+      grams = TextEditingController(
+        text: j != null && j.grams > 0 ? _plain(j.grams) : '',
+      ),
+      gramRate = TextEditingController(
+        text: Money.format(j?.gramRatePaise ?? ServiceJob.defaultGramRatePaise),
+      ),
+      itemCost = TextEditingController(
+        text: j != null && j.itemCostPaise > 0
+            ? Money.format(j.itemCostPaise)
+            : '',
+      ),
+      discount = TextEditingController(
+        text: j != null && j.discountPaise > 0
+            ? Money.format(j.discountPaise)
+            : '',
+      ),
+      rateAfter = TextEditingController(
+        text: j?.rateAfterDiscountPaise == null
+            ? ''
+            : Money.format(j!.rateAfterDiscountPaise!),
+      );
+
+  final TextEditingController items;
+  final TextEditingController hours;
+  final TextEditingController hourRate;
+  final TextEditingController grams;
+  final TextEditingController gramRate;
+  final TextEditingController itemCost;
+  final TextEditingController discount;
+  final TextEditingController rateAfter;
+
+  ServiceJob toJob(ServiceKind kind) => ServiceJob(
+    kind: kind,
+    items: int.tryParse(items.text.trim()) ?? 0,
+    hours: double.tryParse(hours.text.trim()) ?? 0,
+    hourRatePaise: Money.parsePaise(hourRate.text) ?? 0,
+    grams: double.tryParse(grams.text.trim()) ?? 0,
+    gramRatePaise: Money.parsePaise(gramRate.text) ?? 0,
+    itemCostPaise: Money.parsePaise(itemCost.text) ?? 0,
+    discountPaise: Money.parsePaise(discount.text) ?? 0,
+    rateAfterDiscountPaise: rateAfter.text.trim().isEmpty
+        ? null
+        : Money.parsePaise(rateAfter.text),
+  );
+
+  void dispose() {
+    for (final c in [
+      items,
+      hours,
+      hourRate,
+      grams,
+      gramRate,
+      itemCost,
+      discount,
+      rateAfter,
+    ]) {
+      c.dispose();
+    }
+  }
+}
+
+/// One thing on the bill. Its service decides which inputs it shows, so a
+/// single bill can carry a print, an engraving and some guidance.
+class _Item {
+  _Item(this.kind, {_LineFields? line, _JobFields? job})
+    : line =
+          line ??
+          _LineFields(unit: kind.defaultUnit, fixed: kind.usuallyFixedAmount),
+      job = job ?? _JobFields();
+
+  factory _Item.from(BillLine l) {
+    final kind = l.kind ?? ServiceKind.other;
+    return _Item(
+      kind,
+      line: _LineFields.from(l),
+      job: l.job == null ? null : _JobFields(l.job),
+    );
+  }
+
+  ServiceKind kind;
+  final _LineFields line;
+  final _JobFields job;
+
+  bool get isJob => ServiceJob.supports(kind);
+
+  BillLine toLine() => isJob ? job.toJob(kind).toLine() : line.toLine(kind);
+
+  /// Changing the service keeps what was typed, and lets an untouched line
+  /// follow the new service's habits.
+  void changeKind(ServiceKind next) {
+    final untouched = line.description.text.isEmpty && line.rate.text.isEmpty;
+    if (line.unit.text.trim().isEmpty || line.unit.text == kind.defaultUnit) {
+      line.unit.text = next.defaultUnit;
+    }
+    if (untouched) line.fixed = next.usuallyFixedAmount;
+    kind = next;
+  }
+
+  void dispose() {
+    line.dispose();
+    job.dispose();
   }
 }
 
@@ -99,20 +223,7 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
   final _billTo = _PartyFields();
   final _deliveredTo = _PartyFields();
   final _instructions = TextEditingController();
-  final _lines = <_LineFields>[];
-  final _jobItems = TextEditingController(text: '1');
-  final _jobHours = TextEditingController();
-  final _jobHourRate = TextEditingController(
-    text: Money.format(ServiceJob.defaultHourRatePaise),
-  );
-  final _jobGrams = TextEditingController();
-  final _jobGramRate = TextEditingController(
-    text: Money.format(ServiceJob.defaultGramRatePaise),
-  );
-  final _jobItemCost = TextEditingController();
-  final _jobDiscount = TextEditingController();
-  final _jobRateAfter = TextEditingController();
-  var _service = ServiceKind.printing3d;
+  final _items = <_Item>[];
   var _sameAsBillTo = true;
   var _loaded = false;
   var _saving = false;
@@ -121,7 +232,7 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.billId == null) _addLine();
+    if (widget.billId == null) _items.add(_Item(ServiceKind.printing3d));
   }
 
   @override
@@ -129,27 +240,14 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     _billTo.dispose();
     _deliveredTo.dispose();
     _instructions.dispose();
-    for (final c in [
-      _jobItems,
-      _jobHours,
-      _jobHourRate,
-      _jobGrams,
-      _jobGramRate,
-      _jobItemCost,
-      _jobDiscount,
-      _jobRateAfter,
-    ]) {
-      c.dispose();
-    }
-    for (final l in _lines) {
-      l.dispose();
+    for (final i in _items) {
+      i.dispose();
     }
     super.dispose();
   }
 
   void _load(Bill bill) {
     _loaded = true;
-    _service = bill.service;
     _billTo.name.text = bill.billTo.name;
     _billTo.address.text = bill.billTo.address;
     _billTo.contact.text = bill.billTo.contact;
@@ -162,65 +260,27 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     _deliveredTo.contact.text = bill.deliveredTo.contact;
     _instructions.text = bill.instructions;
     for (final l in bill.lines) {
-      _lines.add(_LineFields.from(l));
+      _items.add(_Item.from(l));
     }
-    if (_lines.isEmpty) _addLine();
-    final job = bill.job;
-    if (job != null) {
-      _jobItems.text = job.items.toString();
-      _jobHours.text = job.hours > 0 ? _plain(job.hours) : '';
-      _jobHourRate.text = Money.format(job.hourRatePaise);
-      _jobGrams.text = job.grams > 0 ? _plain(job.grams) : '';
-      _jobGramRate.text = Money.format(job.gramRatePaise);
-      _jobItemCost.text = job.itemCostPaise > 0
-          ? Money.format(job.itemCostPaise)
-          : '';
-      _jobDiscount.text = job.discountPaise > 0
-          ? Money.format(job.discountPaise)
-          : '';
-      _jobRateAfter.text = job.rateAfterDiscountPaise == null
-          ? ''
-          : Money.format(job.rateAfterDiscountPaise!);
-    }
+    if (_items.isEmpty) _items.add(_Item(bill.service));
   }
 
-  static String _plain(double v) =>
-      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
-
-  void _addLine() => _lines.add(
-    _LineFields(unit: _service.defaultUnit, fixed: _service.usuallyFixedAmount),
+  void _addItem() => setState(
+    // A new item starts as the same service as the last one.
+    () => _items.add(
+      _Item(_items.isEmpty ? ServiceKind.printing3d : _items.last.kind),
+    ),
   );
 
-  /// 3D printing and laser engraving are billed as one entity from a job.
-  ServiceJob? _job() {
-    if (!ServiceJob.supports(_service)) return null;
-    return ServiceJob(
-      kind: _service,
-      items: int.tryParse(_jobItems.text.trim()) ?? 0,
-      hours: double.tryParse(_jobHours.text.trim()) ?? 0,
-      hourRatePaise: Money.parsePaise(_jobHourRate.text) ?? 0,
-      grams: double.tryParse(_jobGrams.text.trim()) ?? 0,
-      gramRatePaise: Money.parsePaise(_jobGramRate.text) ?? 0,
-      itemCostPaise: Money.parsePaise(_jobItemCost.text) ?? 0,
-      discountPaise: Money.parsePaise(_jobDiscount.text) ?? 0,
-      rateAfterDiscountPaise: _jobRateAfter.text.trim().isEmpty
-          ? null
-          : Money.parsePaise(_jobRateAfter.text),
-    );
-  }
-
   Bill _current() {
-    final job = _job();
+    final lines = [for (final i in _items) i.toLine()];
     return Bill(
       id: widget.billId ?? '',
       status: BillStatus.draft,
-      service: _service,
+      service: Bill.serviceFor(lines),
       billTo: _billTo.toParty(),
       deliveredTo: _sameAsBillTo ? _billTo.toParty() : _deliveredTo.toParty(),
-      lines: job != null
-          ? [job.toLine()]
-          : [for (final l in _lines) l.toLine()],
-      job: job,
+      lines: lines,
       instructions: _instructions.text.trim(),
     );
   }
@@ -245,97 +305,6 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(e.message)));
     }
-  }
-
-  Widget _jobSection(Bill bill) {
-    final printing = _service == ServiceKind.printing3d;
-    Widget field(
-      TextEditingController c,
-      String label, {
-      String? prefix,
-      String? helper,
-      bool whole = false,
-    }) => TextField(
-      controller: c,
-      keyboardType: TextInputType.numberWithOptions(decimal: !whole),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(whole ? r'[0-9]' : r'[0-9.]')),
-      ],
-      onChanged: (_) => setState(() {}),
-      decoration: InputDecoration(
-        labelText: label,
-        prefixText: prefix,
-        helperText: helper,
-        helperMaxLines: 2,
-      ),
-    );
-    final job = _job()!;
-    final theme = Theme.of(context);
-    return BillSection(
-      title: printing ? '3D printing job' : 'Laser engraving job',
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final columns = c.maxWidth >= 640 ? 3 : 1;
-          final w = (c.maxWidth - 12 * (columns - 1)) / columns;
-          Widget cell(Widget child) => SizedBox(width: w, child: child);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  cell(field(_jobItems, 'Number of items', whole: true)),
-                  cell(field(_jobHours, 'Duration per item (hours)')),
-                  cell(field(_jobHourRate, 'Rate per hour', prefix: '₹ ')),
-                  if (printing) ...[
-                    cell(field(_jobGrams, 'Weight per item (grams)')),
-                    cell(field(_jobGramRate, 'Rate per gram', prefix: '₹ ')),
-                  ] else
-                    cell(
-                      field(_jobItemCost, 'Cost of each item', prefix: '₹ '),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Text('Discount (optional)', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  cell(
-                    field(
-                      _jobDiscount,
-                      'Discount on the whole job',
-                      prefix: '₹ ',
-                    ),
-                  ),
-                  cell(
-                    field(
-                      _jobRateAfter,
-                      'Rate per item after discount',
-                      prefix: '₹ ',
-                      helper: 'Fill this to set the rate yourself.',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                job.hasInput
-                    ? '${job.items} ${job.items == 1 ? 'item' : 'items'} at '
-                          '${Money.formatRupees(job.ratePaise)} each, billed as one entry.'
-                    : 'Enter the duration and the ${printing ? 'weight' : 'item cost'} to see the rate.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
   }
 
   @override
@@ -386,36 +355,6 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
       ],
       children: [
         BillSection(
-          title: 'Service',
-          child: DropdownButtonFormField<ServiceKind>(
-            initialValue: _service,
-            decoration: const InputDecoration(
-              labelText: 'What is this bill for?',
-            ),
-            items: [
-              for (final s in ServiceKind.values)
-                DropdownMenuItem(value: s, child: Text(s.label)),
-            ],
-            onChanged: (s) {
-              if (s == null) return;
-              setState(() {
-                for (final l in _lines) {
-                  if (l.unit.text.trim().isEmpty ||
-                      l.unit.text == _service.defaultUnit) {
-                    l.unit.text = s.defaultUnit;
-                  }
-                  // An untouched line follows the new service's habit.
-                  if (l.description.text.isEmpty && l.rate.text.isEmpty) {
-                    l.fixed = s.usuallyFixedAmount;
-                  }
-                }
-                _service = s;
-              });
-            },
-          ),
-        ),
-        const SizedBox(height: 16),
-        BillSection(
           title: 'Bill to',
           child: _PartyForm(
             fields: _billTo,
@@ -446,34 +385,40 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        if (ServiceJob.supports(_service))
-          _jobSection(bill)
-        else
-          BillSection(
-            title: 'Items',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < _lines.length; i++) ...[
-                  if (i > 0) const Divider(height: 28),
-                  _LineEditor(
-                    index: i,
-                    fields: _lines[i],
-                    onChanged: () => setState(() {}),
-                    onRemove: _lines.length > 1
-                        ? () => setState(() => _lines.removeAt(i).dispose())
-                        : null,
-                  ),
-                ],
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () => setState(_addLine),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add item'),
+        BillSection(
+          title: 'Items',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'One bill can mix services: add a print, an engraving and '
+                'guidance as separate items.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < _items.length; i++) ...[
+                if (i > 0) const Divider(height: 36),
+                _ItemEditor(
+                  key: ObjectKey(_items[i]),
+                  index: i,
+                  item: _items[i],
+                  onChanged: () => setState(() {}),
+                  onRemove: _items.length > 1
+                      ? () => setState(() => _items.removeAt(i).dispose())
+                      : null,
                 ),
               ],
-            ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _addItem,
+                icon: const Icon(Icons.add),
+                label: const Text('Add item'),
+              ),
+            ],
           ),
+        ),
         const SizedBox(height: 16),
         BillSection(
           title: 'Total',
@@ -540,22 +485,165 @@ class _PartyForm extends StatelessWidget {
   );
 }
 
-class _LineEditor extends StatelessWidget {
-  const _LineEditor({
+/// An item: its service picker, then the inputs that service needs.
+class _ItemEditor extends StatelessWidget {
+  const _ItemEditor({
+    super.key,
     required this.index,
-    required this.fields,
+    required this.item,
     required this.onChanged,
     required this.onRemove,
   });
   final int index;
-  final _LineFields fields;
+  final _Item item;
   final VoidCallback onChanged;
   final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<ServiceKind>(
+                initialValue: item.kind,
+                decoration: InputDecoration(labelText: 'Item ${index + 1} is'),
+                items: [
+                  for (final k in _itemKinds)
+                    DropdownMenuItem(value: k, child: Text(k.label)),
+                ],
+                onChanged: (k) {
+                  if (k == null) return;
+                  item.changeKind(k);
+                  onChanged();
+                },
+              ),
+            ),
+            if (onRemove != null)
+              IconButton(
+                tooltip: 'Remove item ${index + 1}',
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (item.isJob)
+          _JobEditor(item: item, onChanged: onChanged)
+        else
+          _LineEditor(index: index, fields: item.line, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
+class _JobEditor extends StatelessWidget {
+  const _JobEditor({required this.item, required this.onChanged});
+  final _Item item;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final printing = item.kind == ServiceKind.printing3d;
+    final f = item.job;
+    Widget field(
+      TextEditingController c,
+      String label, {
+      String? prefix,
+      String? helper,
+      bool whole = false,
+    }) => TextField(
+      controller: c,
+      keyboardType: TextInputType.numberWithOptions(decimal: !whole),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(whole ? r'[0-9]' : r'[0-9.]')),
+      ],
+      onChanged: (_) => onChanged(),
+      decoration: InputDecoration(
+        labelText: label,
+        prefixText: prefix,
+        helperText: helper,
+        helperMaxLines: 2,
+      ),
+    );
+    final job = f.toJob(item.kind);
     final theme = Theme.of(context);
-    final amount = fields.toLine().amountPaise;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final columns = c.maxWidth >= 640 ? 3 : 1;
+        final w = (c.maxWidth - 12 * (columns - 1)) / columns;
+        Widget cell(Widget child) => SizedBox(width: w, child: child);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                cell(field(f.items, 'Number of items', whole: true)),
+                cell(field(f.hours, 'Duration per item (hours)')),
+                cell(field(f.hourRate, 'Rate per hour', prefix: '₹ ')),
+                if (printing) ...[
+                  cell(field(f.grams, 'Weight per item (grams)')),
+                  cell(field(f.gramRate, 'Rate per gram', prefix: '₹ ')),
+                ] else
+                  cell(field(f.itemCost, 'Cost of each item', prefix: '₹ ')),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Text('Discount (optional)', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                cell(
+                  field(f.discount, 'Discount on the whole job', prefix: '₹ '),
+                ),
+                cell(
+                  field(
+                    f.rateAfter,
+                    'Rate per item after discount',
+                    prefix: '₹ ',
+                    helper: 'Fill this to set the rate yourself.',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              job.hasInput
+                  ? '${job.items} ${job.items == 1 ? 'item' : 'items'} at '
+                        '${Money.formatRupees(job.ratePaise)} each, billed as one entry.'
+                  : 'Enter the duration and the ${printing ? 'weight' : 'item cost'} to see the rate.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Inputs for a counted item or a single-amount item.
+class _LineEditor extends StatelessWidget {
+  const _LineEditor({
+    required this.index,
+    required this.fields,
+    required this.onChanged,
+  });
+  final int index;
+  final _LineFields fields;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final amount = fields.toLine(ServiceKind.other).amountPaise;
     final number = FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'));
 
     final description = TextField(
@@ -564,6 +652,56 @@ class _LineEditor extends StatelessWidget {
       onChanged: (_) => onChanged(),
       decoration: InputDecoration(labelText: 'Item ${index + 1} description'),
     );
+    final fixedToggle = CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: fields.fixed,
+      onChanged: (v) {
+        fields.fixed = v ?? false;
+        onChanged();
+      },
+      title: const Text('No quantity, just one amount'),
+    );
+
+    if (fields.fixed) {
+      final amountField = TextField(
+        controller: fields.rate,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [number],
+        onChanged: (_) => onChanged(),
+        decoration: const InputDecoration(
+          labelText: 'Amount',
+          prefixText: '₹ ',
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(
+            builder: (context, c) => c.maxWidth >= 640
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 6, child: description),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: amountField),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      description,
+                      const SizedBox(height: 12),
+                      amountField,
+                    ],
+                  ),
+          ),
+          fixedToggle,
+        ],
+      );
+    }
+
     final quantity = TextField(
       controller: fields.quantity,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -587,66 +725,6 @@ class _LineEditor extends StatelessWidget {
       Money.formatRupees(amount),
       style: tabular(theme.textTheme.titleSmall),
     );
-    final remove = IconButton(
-      tooltip: 'Remove item ${index + 1}',
-      onPressed: onRemove,
-      icon: const Icon(Icons.delete_outline),
-    );
-
-    final fixedToggle = CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: fields.fixed,
-      onChanged: (v) {
-        fields.fixed = v ?? false;
-        onChanged();
-      },
-      title: const Text('No quantity, just one amount'),
-    );
-    if (fields.fixed) {
-      final amountField = TextField(
-        controller: fields.rate,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [number],
-        onChanged: (_) => onChanged(),
-        decoration: const InputDecoration(
-          labelText: 'Amount',
-          prefixText: '₹ ',
-        ),
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LayoutBuilder(
-            builder: (context, c) => c.maxWidth >= 640
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 6, child: description),
-                      const SizedBox(width: 12),
-                      Expanded(flex: 2, child: amountField),
-                      remove,
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      description,
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(child: amountField),
-                          remove,
-                        ],
-                      ),
-                    ],
-                  ),
-          ),
-          fixedToggle,
-        ],
-      );
-    }
 
     final layout = LayoutBuilder(
       builder: (context, c) {
@@ -670,7 +748,6 @@ class _LineEditor extends StatelessWidget {
                   child: amountText,
                 ),
               ),
-              remove,
             ],
           );
         }
@@ -694,7 +771,6 @@ class _LineEditor extends StatelessWidget {
                 Text('Amount', style: theme.textTheme.bodyMedium),
                 const Spacer(),
                 amountText,
-                remove,
               ],
             ),
           ],
