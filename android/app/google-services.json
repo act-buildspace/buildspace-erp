@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "225189646759",
+    "project_id": "buildspace-erp",
+    "storage_bucket": "buildspace-erp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:225189646759:android:958e973706b468bf56e682",
+        "android_client_info": {
+          "package_name": "org.akankshatrust.buildspace_erp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "225189646759-b8n5qv1gmk6g0a727j2cda8bv0klfa57.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "org.akankshatrust.buildspace_erp",
+            "certificate_hash": "39dfc2f06b2d0c3f7fb74a3ed88203e9f26e9b16"
+          }
+        },
+        {
+          "client_id": "225189646759-iva15s5k95n57metel0ktr6mo9ep3s0p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJcRC8ZrGtRWGByJG5gKcXWKrgD2q4XZY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "225189646759-iva15s5k95n57metel0ktr6mo9ep3s0p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
