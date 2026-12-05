@@ -23,6 +23,12 @@ service cloud.firestore {
         && myProfile().role == 'admin' && myProfile().active == true;
     }
 
+    // Project leads and admins handle bills.
+    function isBiller() {
+      return signedIn() && hasProfile()
+        && myProfile().role in ['lead', 'admin'] && myProfile().active == true;
+    }
+
     // The first admins (club owner and developer). Verified Google addresses only.
     function isBootstrapAdmin() {
       return request.auth.token.email_verified == true
@@ -67,10 +73,123 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isAdmin()
         && request.resource.data.keys().hasOnly(
-             ['action', 'actorUid', 'targetUid', 'role', 'active', 'at'])
+             ['action', 'actorUid', 'targetUid', 'role', 'active', 'at',
+              'billId', 'number'])
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.at == request.time;
       allow update, delete: if false;
+    }
+
+    // Bills. Leads and admins read and draft. Only an admin issues, marks paid
+    // or records the archive copy. An issued bill never changes its content.
+    function dayKey() {
+      // Bill days follow Indian time (UTC+5:30).
+      let t = request.time + duration.value(330, 'm');
+      return string(t.year()) + pad2(t.month()) + pad2(t.day());
+    }
+
+    function pad2(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+
+    function padded(n) {
+      return n < 10 ? '00' + string(n) : (n < 100 ? '0' + string(n) : string(n));
+    }
+
+    function draftFields() {
+      return ['service', 'billTo', 'deliveredTo', 'lines', 'instructions'];
+    }
+
+    function validParty(p) {
+      return p is map && p.keys().hasOnly(['name', 'address', 'contact'])
+        && p.name is string && p.name.size() > 0 && p.name.size() <= 200
+        && p.address is string && p.address.size() <= 400
+        && p.contact is string && p.contact.size() <= 200;
+    }
+
+    function validDraftContent(d) {
+      return d['service'] in ['printing3d', 'laserEngraving', 'projectGuidance',
+                           'components', 'other']
+        && validParty(d.billTo)
+        && d.deliveredTo is map
+        && d.deliveredTo.keys().hasOnly(['name', 'address', 'contact'])
+        && d.lines is list && d.lines.size() <= 50
+        && d.instructions is string && d.instructions.size() <= 2000;
+    }
+
+    match /bills/{id} {
+      allow read: if isBiller();
+
+      allow create: if isBiller()
+        && request.resource.data.keys().hasOnly(
+             draftFields().concat(['status', 'isPaid', 'localArchived',
+                                   'createdBy', 'createdAt']))
+        && request.resource.data.keys().hasAll(
+             draftFields().concat(['status', 'isPaid', 'localArchived',
+                                   'createdBy', 'createdAt']))
+        && validDraftContent(request.resource.data)
+        && request.resource.data.status == 'draft'
+        && request.resource.data.isPaid == false
+        && request.resource.data.localArchived == false
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      // Edit a draft: its creator or an admin, content fields only.
+      allow update: if isBiller()
+        && resource.data.status == 'draft'
+        && request.resource.data.status == 'draft'
+        && (isAdmin() || resource.data.createdBy == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(draftFields())
+        && validDraftContent(request.resource.data);
+
+      // Issue: admin only, number is the day plus the counter written with it.
+      allow update: if isAdmin()
+        && resource.data.status == 'draft'
+        && request.resource.data.status == 'issued'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'number', 'issuedAt', 'issuedBy', 'driveStatus'])
+        && request.resource.data.issuedBy == request.auth.uid
+        && request.resource.data.issuedAt == request.time
+        && request.resource.data.driveStatus == 'pending'
+        && request.resource.data.lines.size() > 0
+        && request.resource.data.number
+             == dayKey() + padded(getAfter(/databases/$(database)/documents/counters/$('bill-' + dayKey())).data.n);
+
+      // Paid flag: admin only, issued bills only.
+      allow update: if isAdmin()
+        && resource.data.status == 'issued'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['isPaid', 'paidAt', 'paidBy'])
+        && request.resource.data.isPaid is bool
+        && (request.resource.data.isPaid == false
+            ? request.resource.data.paidAt == null && request.resource.data.paidBy == null
+            : request.resource.data.paidAt == request.time
+              && request.resource.data.paidBy == request.auth.uid);
+
+      // Archive bookkeeping after issue.
+      allow update: if isAdmin()
+        && resource.data.status == 'issued'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['localArchived', 'driveFileId', 'driveStatus'])
+        && request.resource.data.localArchived is bool
+        && request.resource.data.get('driveStatus', 'done') in ['pending', 'done'];
+
+      allow delete: if isBiller()
+        && resource.data.status == 'draft'
+        && (isAdmin() || resource.data.createdBy == request.auth.uid);
+    }
+
+    // Day counters, one document per day. Admin only, and only ever +1.
+    match /counters/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && id.matches('bill-[0-9]{8}')
+        && id == 'bill-' + dayKey()
+        && request.resource.data.keys().hasOnly(['n'])
+        && request.resource.data.n is int
+        && request.resource.data.n == (resource == null ? 1 : resource.data.n + 1);
+      allow delete: if false;
     }
 
     match /{document=**} {

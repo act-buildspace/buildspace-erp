@@ -29,6 +29,7 @@ beforeEach(async () => {
     await db.doc("users/boss").set({ email: "boss@x.in", name: "Boss", role: "admin", active: true });
     await db.doc("users/m1").set({ email: "m1@x.in", name: "M1", role: "member", active: true });
     await db.doc("users/m2").set({ email: "m2@x.in", name: "M2", role: "member", active: true });
+    await db.doc("users/lead1").set({ email: "lead1@x.in", name: "Lead", role: "lead", active: true });
     await db.doc("users/oldboss").set({ email: "old@x.in", name: "Old", role: "admin", active: false });
     await db.doc("auditLogs/a1").set({ action: "x" });
   });
@@ -142,3 +143,109 @@ test("unlisted collections are closed to everyone", async () => {
   await assertFails(boss.doc("components/c2").set({ name: "y" }));
 });
 
+
+// ---- Billing ----
+
+const party = (name = "Asha Rao") => ({ name, address: "", contact: "" });
+const draft = (uid, extra = {}) => ({
+  service: "printing3d",
+  billTo: party(),
+  deliveredTo: party(),
+  lines: [{ description: "Filament", quantity: 10, unit: "gram", ratePaise: 200 }],
+  instructions: "",
+  status: "draft",
+  isPaid: false,
+  localArchived: false,
+  createdBy: uid,
+  createdAt: serverTimestamp(),
+  ...extra,
+});
+
+const seedBill = (id, data) =>
+  env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`bills/${id}`).set(data));
+
+const istDayKey = () => {
+  const t = new Date(Date.now() + 330 * 60000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${t.getUTCFullYear()}${p(t.getUTCMonth() + 1)}${p(t.getUTCDate())}`;
+};
+
+const issueBatch = (db, id, seq, number) => {
+  const batch = db.batch();
+  batch.set(db.doc(`counters/bill-${istDayKey()}`), { n: seq });
+  batch.update(db.doc(`bills/${id}`), {
+    status: "issued",
+    number,
+    issuedAt: serverTimestamp(),
+    issuedBy: "boss",
+    driveStatus: "pending",
+  });
+  return batch.commit();
+};
+
+test("bills: members read nothing, leads and admins read", async () => {
+  await seedBill("b1", draft("lead1", { createdAt: new Date() }));
+  await assertFails(as("m1", "m1@x.in").doc("bills/b1").get());
+  await assertSucceeds(as("lead1", "lead1@x.in").doc("bills/b1").get());
+  await assertSucceeds(as("boss", "boss@x.in").doc("bills/b1").get());
+});
+
+test("bills: a lead drafts, a member cannot, status must be draft", async () => {
+  await assertSucceeds(as("lead1", "lead1@x.in").doc("bills/n1").set(draft("lead1")));
+  await assertFails(as("m1", "m1@x.in").doc("bills/n2").set(draft("m1")));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/n3").set(draft("lead1", { status: "issued" })));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/n4").set(draft("boss")));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/n5").set(draft("lead1", { isPaid: true })));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/n6").set(draft("lead1", { number: "1" })));
+});
+
+test("bills: a draft can be edited by its creator or an admin, not by another lead", async () => {
+  await seedBill("b1", draft("lead1", { createdAt: new Date() }));
+  const change = { instructions: "Handle with care" };
+  await assertSucceeds(as("lead1", "lead1@x.in").doc("bills/b1").update(change));
+  await assertSucceeds(as("boss", "boss@x.in").doc("bills/b1").update(change));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({ status: "issued" }));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({ number: "20260101001" }));
+});
+
+test("bills: drafts delete by creator or admin; issued bills never", async () => {
+  await seedBill("b1", draft("lead1", { createdAt: new Date() }));
+  await seedBill("b2", draft("lead1", { createdAt: new Date(), status: "issued", number: "20260101001" }));
+  await assertSucceeds(as("lead1", "lead1@x.in").doc("bills/b1").delete());
+  await assertFails(as("boss", "boss@x.in").doc("bills/b2").delete());
+});
+
+test("bills: an admin issues with the next number; a lead cannot", async () => {
+  await seedBill("b1", draft("lead1", { createdAt: new Date() }));
+  const key = istDayKey();
+  await assertFails(issueBatch(as("lead1", "lead1@x.in"), "b1", 1, `${key}001`));
+  await assertFails(issueBatch(as("boss", "boss@x.in"), "b1", 1, `${key}002`));
+  await assertSucceeds(issueBatch(as("boss", "boss@x.in"), "b1", 1, `${key}001`));
+});
+
+test("bills: the counter only steps by one", async () => {
+  const db = as("boss", "boss@x.in");
+  const key = istDayKey();
+  await env.withSecurityRulesDisabled((ctx) =>
+    ctx.firestore().doc(`counters/bill-${key}`).set({ n: 4 }));
+  await assertFails(db.doc(`counters/bill-${key}`).set({ n: 9 }));
+  await assertFails(db.doc(`counters/bill-${key}`).set({ n: 4 }));
+  await assertSucceeds(db.doc(`counters/bill-${key}`).set({ n: 5 }));
+  await assertFails(as("lead1", "lead1@x.in").doc(`counters/bill-${key}`).get());
+});
+
+test("bills: an issued bill is locked; only admin marks paid or archived", async () => {
+  await seedBill("b1", draft("lead1", {
+    createdAt: new Date(), status: "issued", number: "20260101001", driveStatus: "pending",
+  }));
+  const boss = as("boss", "boss@x.in");
+  await assertFails(boss.doc("bills/b1").update({ instructions: "x" }));
+  await assertFails(boss.doc("bills/b1").update({ lines: [] }));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({
+    isPaid: true, paidAt: serverTimestamp(), paidBy: "lead1" }));
+  await assertSucceeds(boss.doc("bills/b1").update({
+    isPaid: true, paidAt: serverTimestamp(), paidBy: "boss" }));
+  await assertSucceeds(boss.doc("bills/b1").update({ isPaid: false, paidAt: null, paidBy: null }));
+  await assertSucceeds(boss.doc("bills/b1").update({ localArchived: true, driveStatus: "done", driveFileId: "f1" }));
+  await assertFails(as("lead1", "lead1@x.in").doc("bills/b1").update({ localArchived: true }));
+});
