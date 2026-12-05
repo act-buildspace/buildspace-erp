@@ -23,7 +23,10 @@ enum ServiceKind {
   laserEngraving('Laser engraving', 'piece'),
   projectGuidance('Project guidance', 'hour'),
   components('Components', 'piece'),
-  other('Other', 'unit');
+  other('Other', 'unit'),
+
+  /// Only on a bill that mixes services. Not offered when choosing an item.
+  mixed('Several services', 'item');
 
   const ServiceKind(this.label, this.defaultUnit);
   final String label;
@@ -67,21 +70,34 @@ class BillLine {
     required this.unit,
     required this.ratePaise,
     this.fixedAmount = false,
+    this.kind,
+    this.job,
   });
 
   /// A line with one amount and no quantity or unit, for work that is not
   /// counted (project guidance, a flat fee). Stored as quantity 1.
-  const BillLine.fixed({required this.description, required int amountPaise})
-    : quantity = 1,
-      unit = '',
-      ratePaise = amountPaise,
-      fixedAmount = true;
+  const BillLine.fixed({
+    required this.description,
+    required int amountPaise,
+    this.kind,
+  }) : quantity = 1,
+       unit = '',
+       ratePaise = amountPaise,
+       fixedAmount = true,
+       job = null;
 
   final String description;
   final double quantity;
   final String unit;
   final int ratePaise;
   final bool fixedAmount;
+
+  /// Which service this item is. Optional for older bills.
+  final ServiceKind? kind;
+
+  /// For 3D printing and laser engraving: the inputs this line was made from,
+  /// so the draft can be edited again.
+  final ServiceJob? job;
 
   int get amountPaise => (quantity * ratePaise).round();
 
@@ -91,6 +107,8 @@ class BillLine {
     'unit': unit,
     'ratePaise': ratePaise,
     'fixed': fixedAmount,
+    'kind': kind?.name,
+    'job': job?.toMap(),
   };
 
   factory BillLine.fromMap(Map<String, Object?> map) => BillLine(
@@ -99,6 +117,13 @@ class BillLine {
     unit: (map['unit'] as String?) ?? '',
     ratePaise: ((map['ratePaise'] as num?) ?? 0).toInt(),
     fixedAmount: (map['fixed'] as bool?) ?? false,
+    kind: map['kind'] == null ? null : ServiceKind.parse(map['kind']),
+    job: map['job'] is Map && map['kind'] != null
+        ? ServiceJob.fromMap(
+            ServiceKind.parse(map['kind']),
+            (map['job'] as Map).cast(),
+          )
+        : null,
   );
 }
 
@@ -111,7 +136,6 @@ class Bill {
     required this.deliveredTo,
     required this.lines,
     this.instructions = '',
-    this.job,
     this.number,
     this.isPaid = false,
     this.createdBy = '',
@@ -131,10 +155,6 @@ class Bill {
   final List<BillLine> lines;
   final String instructions;
 
-  /// Set for 3D printing and laser engraving, which are billed as one entity.
-  /// The single line in [lines] is made from it.
-  final ServiceJob? job;
-
   /// `YYYYMMDD` plus a 3-digit day sequence. Only issued bills have one.
   final String? number;
   final bool isPaid;
@@ -147,6 +167,13 @@ class Bill {
   final bool localArchived;
   final String? driveStatus;
   final String? driveFileId;
+
+  /// The service for the whole bill: the one every item shares, or "several".
+  static ServiceKind serviceFor(List<BillLine> lines) {
+    final kinds = {for (final l in lines) l.kind ?? ServiceKind.other};
+    if (kinds.isEmpty) return ServiceKind.other;
+    return kinds.length == 1 ? kinds.first : ServiceKind.mixed;
+  }
 
   bool get isDraft => status == BillStatus.draft;
   bool get isIssued => status == BillStatus.issued;
@@ -173,7 +200,6 @@ class Bill {
     BillParty? deliveredTo,
     List<BillLine>? lines,
     String? instructions,
-    ServiceJob? job,
     String? number,
     bool? isPaid,
     DateTime? issuedAt,
@@ -189,7 +215,6 @@ class Bill {
     deliveredTo: deliveredTo ?? this.deliveredTo,
     lines: lines ?? this.lines,
     instructions: instructions ?? this.instructions,
-    job: job ?? this.job,
     number: number ?? this.number,
     isPaid: isPaid ?? this.isPaid,
     createdBy: createdBy,

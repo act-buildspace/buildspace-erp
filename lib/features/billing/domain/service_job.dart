@@ -87,6 +87,8 @@ class ServiceJob {
       quantity: items.toDouble(),
       unit: 'item',
       ratePaise: ratePaise,
+      kind: kind,
+      job: this,
     );
   }
 

@@ -262,10 +262,14 @@ test("billing settings: admin only, shape checked", async () => {
   await assertFails(as("lead1", "lead1@x.in").doc("settings/billing").set(settings));
 });
 
-test("bills: a draft may carry a job; the job is editable on a draft", async () => {
+test("bills: a draft may mix services and the lines carry their job", async () => {
   const job = { items: 2, hours: 3.5, grams: 42, discountPaise: 0 };
+  const lines = [
+    { description: "Print", quantity: 2, unit: "item", ratePaise: 25900, fixed: false, kind: "printing3d", job },
+    { description: "Guidance", quantity: 1, unit: "", ratePaise: 150000, fixed: true, kind: "projectGuidance", job: null },
+  ];
   const lead = as("lead1", "lead1@x.in");
-  await assertSucceeds(lead.doc("bills/j1").set(draft("lead1", { job })));
-  await assertSucceeds(lead.doc("bills/j1").update({ job: { ...job, items: 3 } }));
-  await assertFails(lead.doc("bills/j2").set(draft("lead1", { job: "nope" })));
+  await assertSucceeds(lead.doc("bills/j1").set(draft("lead1", { service: "mixed", lines })));
+  await assertSucceeds(lead.doc("bills/j1").update({ lines: [lines[0]] }));
+  await assertFails(lead.doc("bills/j2").set(draft("lead1", { service: "nonsense" })));
 });

@@ -16,6 +16,7 @@ Bill _bill(List<BillLine> lines) => Bill(
 
 void main() {
   serviceJobTests();
+  mixedBillTests();
   group('Money', () {
     test('parses typed amounts into paise', () {
       expect(Money.parsePaise('50'), 5000);
@@ -230,5 +231,38 @@ void serviceJobTests() {
       BillLine.fixed(description: 'Guidance', amountPaise: 0),
     ]);
     expect(bill.problems, contains('The bill total is zero.'));
+  });
+}
+
+void mixedBillTests() {
+  test('a bill with one service keeps it; several become "several"', () {
+    const print = BillLine(
+      description: 'p',
+      quantity: 1,
+      unit: 'item',
+      ratePaise: 100,
+      kind: ServiceKind.printing3d,
+    );
+    const guidance = BillLine.fixed(
+      description: 'g',
+      amountPaise: 100,
+      kind: ServiceKind.projectGuidance,
+    );
+    expect(Bill.serviceFor(const [print, print]), ServiceKind.printing3d);
+    expect(Bill.serviceFor(const [print, guidance]), ServiceKind.mixed);
+    expect(Bill.serviceFor(const []), ServiceKind.other);
+  });
+
+  test('a job line keeps its inputs through a map', () {
+    final line = const ServiceJob(
+      kind: ServiceKind.printing3d,
+      items: 2,
+      hours: 3.5,
+      grams: 42,
+    ).toLine();
+    final copy = BillLine.fromMap(line.toMap());
+    expect(copy.kind, ServiceKind.printing3d);
+    expect(copy.job?.items, 2);
+    expect(copy.job?.grams, 42);
   });
 }
